@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><title>Дууны туршилт</title>
+<style>body{font:16px system-ui;background:#15171a;color:#eee;max-width:640px;margin:32px auto;padding:0 16px}label{display:grid;grid-template-columns:130px 1fr 64px;gap:12px;margin:10px 0;align-items:center}button,select{font:inherit;padding:8px 12px;margin:4px 4px 4px 0}canvas{width:100%;height:160px;background:#0b0c0e}</style>
+<h1>Дууны туршилт</h1>
+<button id="on">Дуу асаах</button><select id="id"></select><select id="cam"><option>chase<option>far<option>hood<option>cockpit</select>
+<label><span><input type="checkbox" id="auto"> Автомат хурдлалт</span><small>араа сольж хурдлаад газаа тавина</small></label>
+<label>Эргэлт (rpm)<input type="range" id="rpm" min="800" max="8250" value="900"><output></output></label>
+<label>Газ<input type="range" id="throttle" min="0" max="1" step=".01" value="0"><output></output></label>
+<label>Хурд (м/с)<input type="range" id="speed" min="0" max="110" value="0"><output></output></label>
+<label>Дугуйн гулсалт<input type="range" id="slip" min="0" max="2" step=".01" value="0"><output></output></label>
+<label>Гадаргуу<select id="surface"><option>asphalt<option>kerb<option>grass</select></label>
+<label><span><input type="checkbox" id="rival"> Өрсөлдөгч өнгөрөх</span></label>
+<div id="ev"></div><canvas id="c" width="640" height="160"></canvas>
+<script type="module">
+import { createAudio } from '/src/audio/audio.js';
+import { CARS, CAR_IDS } from '/src/cars/specs.js';
+const $ = (id) => document.getElementById(id), audio = createAudio(), val = (id) => +$(id).value;
+$('id').innerHTML = CAR_IDS.map((id) => `<option value="${id}">${CARS[id].name}</option>`).join('');
+const make = (id) => ({ id, spec: CARS[id], x: 0, z: 0, vx: 0, vz: 0, heading: 0, speed: 0, rpm: 900, throttle: 0, shifting: false, wheels: [0, 1, 2, 3].map(() => ({ slip: 0, surface: 'asphalt' })) });
+let me = make('gtr'), rival = make('aventador'), analyser;
+$('id').onchange = () => { me = make($('id').value); rival = make(me.id === 'aventador' ? 'gtr' : 'aventador'); };
+$('on').onclick = () => { audio.resume(); if (!analyser) { analyser = audio.preClip.context.createAnalyser(); analyser.fftSize = 4096; audio.preClip.connect(analyser); } };
+for (const [type, value] of [['count'], ['go'], ['hit', 4], ['hit', 14], ['shift'], ['lap'], ['finalLap'], ['finish']]) {
+  const b = document.createElement('button'); b.textContent = value ? `${type} ${value}` : type;
+  b.onclick = () => audio.event({ type, value, entry: { isPlayer: true } }); $('ev').append(b);
+}
+let last = performance.now(), t = 0;
+const g = $('c').getContext('2d');
+(function loop(now = last) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  if ($('auto').checked) { // 5 pulls of 1.8 s with 0.1 s shifts, then 3 s off the throttle
+    const c = t % 12, k = Math.min(4, Math.floor(c / 1.8)), u = c - k * 1.8, red = me.spec.redlineRpm, lift = c > 9;
+    me.shifting = !lift && k > 0 && u < .1;
+    $('throttle').value = lift ? 0 : 1; $('speed').value = lift ? 80 - (c - 9) * 20 : c * 8.9;
+    $('rpm').value = lift ? red * (1 - (c - 9) * .22) : red * (k ? .62 + .36 * u / 1.8 : .15 + .83 * u / 1.8);
+  } else me.shifting = false;
+  me.rpm = val('rpm'); me.throttle = val('throttle'); me.speed = me.vz = val('speed');
+  for (const w of me.wheels) { w.slip = val('slip'); w.surface = $('surface').value; }
+  rival.z = ((t * 25) % 160) - 80; rival.x = 4; rival.vz = me.vz + 25; rival.rpm = 7000; rival.throttle = 1;
+  for (const o of document.querySelectorAll('output')) o.value = o.previousElementSibling.value;
+  audio.update({ entries: $('rival').checked ? [{ vehicle: me }, { vehicle: rival }] : [] }, me, $('cam').value, dt);
+  if (analyser) {
+    const d = new Uint8Array(analyser.frequencyBinCount); analyser.getByteFrequencyData(d);
+    g.clearRect(0, 0, 640, 160); g.fillStyle = '#e9a23b';
+    for (let x = 0; x < 640; x++) { const h = d[Math.floor(8 * Math.pow(100, x / 640))] / 255 * 160; g.fillRect(x, 160 - h, 1, h); }
+  }
+  requestAnimationFrame(loop);
+})();
+</script>

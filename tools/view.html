@@ -1,0 +1,17 @@
+<body style="margin:0;background:#888"><script type="module">
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const q=new URLSearchParams(location.search);
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(1200,420);document.body.append(r.domElement);
+r.toneMapping=T.ACESFilmicToneMapping;r.setScissorTest(true);
+const s=new T.Scene();s.background=new T.Color(0x8a9099);s.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture;
+const l=new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('/node_modules/three/examples/jsm/libs/draco/gltf/')).setMeshoptDecoder(MeshoptDecoder);
+try{const g=await l.loadAsync(q.get('m'));s.add(g.scene);
+const b=new T.Box3().setFromObject(g.scene),c=b.getCenter(new T.Vector3()),z=b.getSize(new T.Vector3());const R=z.length();
+[[1,.45,1],[-1,.45,-1]].forEach((d,i)=>{const cam=new T.PerspectiveCamera(28,600/420,R/100,R*10);cam.position.copy(c).add(new T.Vector3(...d).normalize().multiplyScalar(R*1.45));cam.lookAt(c);r.setViewport(i*600,0,600,420);r.setScissor(i*600,0,600,420);r.render(s,cam);});
+window.info={size:z.toArray().map(x=>+x.toFixed(3)),tris:r.info.render.triangles,calls:r.info.render.calls,gpu:r.getContext().getParameter(r.getContext().getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)};
+}catch(e){window.info={err:String(e)}}
+</script></body>

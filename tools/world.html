@@ -1,0 +1,32 @@
+<!-- World viewer. ?track=<id> picks the map; ?s=<metres>&lat=&yaw=<deg>&h=<height> places a chase camera; ?view=garage shows the showroom; &car=<id> adds a car; &fly=x,y,z,tx,ty,tz; &raw skips post-processing -->
+<link rel="icon" href="data:,"><body style="margin:0;background:#000;overflow:hidden"><canvas id="c" style="display:block"></canvas><script type="module">
+import * as T from 'three';
+import * as D from '/src/track/trackData.js';
+import { createPipeline } from '/src/render/pipeline.js';
+const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? +q.get(k) : d);
+if (q.has('track')) D.setTrack(q.get('track'));
+const pipe = createPipeline(document.getElementById('c')), { renderer } = pipe, gl = renderer.getContext();
+window.info = { gpu: gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL) };
+let car; const loadCar = async (parent) => { if (!q.has('car')) return; const m = await import('/src/cars/carVisual.js'); await m.loadCars(renderer, () => {}, q.get('car')); car = m.createCarVisual(q.get('car'), { color: q.get('color') ? '#' + q.get('color') : 0xc3102f, detail: 'high' }); parent.add(car.root); };
+let frame;
+if (q.get('view') === 'garage') {
+  const { createGarage } = await import('/src/world/garage.js'), g = await createGarage(renderer), cam = new T.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 200);
+  await loadCar(g.turntable); const a = num('a', 0.75), r = num('r', 8.6);
+  cam.position.set(Math.sin(a) * r, num('h', 1.45), Math.cos(a) * r); cam.lookAt(0, 0.55, 0); pipe.setView(g.scene, cam);
+  frame = (dt) => { g.update(dt); pipe.render(dt); };
+} else {
+  const { createWorld } = await import('/src/world/world.js'), scene = new T.Scene(), cam = new T.PerspectiveCamera(num('fov', 50), innerWidth / innerHeight, 0.1, 9000);
+  const t0 = performance.now(), w = await createWorld(scene, renderer, () => {}, D.trackId); info.loadMs = Math.round(performance.now() - t0); pipe.setQuality(q.get('quality') ?? 'high', w.sun); pipe.setLook(w);
+  const place = (s, lat, yaw, h) => { const p = D.sample(s), hd = p.heading + yaw * Math.PI / 180, x = p.x + p.nx * lat, z = p.z + p.nz * lat; cam.position.set(x - Math.sin(hd) * 5.6, p.y + h, z - Math.cos(hd) * 5.6); const b = D.sample(s - 5.6); cam.position.y = Math.max(cam.position.y, b.y + h); cam.lookAt(x + Math.sin(hd) * 6, p.y + 1 + p.slope * 6, z + Math.cos(hd) * 6); focus.set(x, p.y, z); if (car) { car.root.position.set(x, p.y, z); car.root.rotation.set(0, p.heading, 0); car.root.rotation.x = -Math.atan(p.slope); } };
+  const focus = new T.Vector3(); await loadCar(scene); window.place = place; let s = num('s', 0); place(s, num('lat', 0), num('yaw', 0), num('h', 1.9));
+  if (q.has('fly')) { const f = q.get('fly').split(',').map(Number); cam.position.set(f[0], f[1], f[2]); cam.lookAt(f[3], f[4], f[5]); focus.copy(cam.position); }
+  pipe.setView(scene, cam); window.dbg = { scene, cam, w, T, pipe, D };
+  const drive = num('drive', 0);
+  frame = (dt) => { if (drive) { s += drive * dt; place(s, num('lat', 0), 0, 1.9); } w.update(dt, focus, cam); if (q.has('raw')) { renderer.setRenderTarget(null); renderer.render(scene, cam); } else pipe.render(dt); };
+}
+renderer.info.autoReset = false; if (q.has('exp')) renderer.toneMappingExposure = +q.get('exp');
+let last = performance.now(), n = 0;
+/** Mean milliseconds per frame over k frames, forced through readPixels so vsync does not hide the cost. */
+window.bench = (k, at) => { const b = new Uint8Array(4); const one = () => { frame(1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); }; for (let i = 0; i < 5; i++) one(); const t = performance.now(); for (let i = 0; i < k; i++) { if (at) at(i); one(); } return (performance.now() - t) / k; };
+renderer.setAnimationLoop((t) => { renderer.info.reset(); frame(Math.min(0.05, (t - last) / 1000)); last = t; info.calls = renderer.info.render.calls; info.tris = renderer.info.render.triangles; if (++n === 12) window.ready = true; });
+</script></body>

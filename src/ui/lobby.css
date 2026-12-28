@@ -1,0 +1,107 @@
+/* LAN: garage button, lobby, and the LAN variants of standings, menu and results. */
+#ui [hidden] { display: none; }
+.garage .lan { position: absolute; right: var(--r); bottom: calc(100% + .3rem); min-height: 3.5rem; padding: 0 1.8rem; background: var(--yellow); font: italic 800 1.25rem/1 var(--display); border-radius: 1.4rem 1.4rem 0 0; }
+.garage .board { position: relative; }
+.garage .lan:hover { background: var(--paper); }
+
+.address .name { font-size: 4.8rem; letter-spacing: -.01em; }
+.address .name small { font: 600 1.4rem/1 'Golos Text'; letter-spacing: 0; color: var(--ink-2); margin-right: .4rem; }
+.address .meta { display: flex; gap: 1.8rem; align-items: baseline; }
+.address .other { font-size: 1.35rem; }
+.address .other:empty { display: none; }
+
+.seats { position: absolute; right: 0; top: 7.6rem; width: 29rem; margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; }
+.seat { display: grid; align-content: center; gap: .15rem; height: 4.1rem; padding: 0 var(--r) 0 1.8rem; background: var(--paper); border-radius: 2.05rem 0 0 2.05rem; }
+.seat > div { display: flex; justify-content: space-between; align-items: center; gap: .8rem; min-width: 0; }
+.seat b { display: flex; align-items: center; gap: .5rem; min-width: 0; font-size: 1.2rem; line-height: 1.3; }
+.seat .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat .star { flex: none; display: none; width: 1.2rem; height: 1.2rem; color: var(--azalea); }
+.seat.ishost .star { display: block; }
+.seat .ping, .seat .state { text-align: right; white-space: nowrap; }
+.seat .ping, .seat .ride { font-size: max(.95rem, 12px); color: var(--ink-2); }
+.seat .ride { display: flex; align-items: center; gap: .55rem; white-space: nowrap; }
+.seat .ride { min-width: 0; }
+.seat .ride span { overflow: hidden; text-overflow: ellipsis; }
+.seat .ride i { flex: none; width: .9rem; height: .9rem; border-radius: 50%; box-shadow: 0 0 0 .1rem rgb(29 36 86 / .35); }
+.seat .state { font-weight: 600; font-size: max(.95rem, 12px); }
+.seat.isready .state { background: var(--yellow); color: var(--ink); border-radius: .8rem; padding: .05rem .8rem; margin-right: -.4rem; }
+.seat.me { background: var(--ink); color: #fff; }
+.seat.me .star { color: var(--yellow); }
+.seat.me .ride, .seat.me .ping { color: #cdd5ee; }
+.seat.me .ride i { box-shadow: 0 0 0 .12rem #fff; }
+.seat.empty { background: rgb(255 255 255 / .8); }
+.seat.empty b { font-weight: 500; color: var(--ink-2); }
+.seat.empty .ride i { display: none; }
+
+.lobby .board { grid-template-columns: minmax(0, 1fr) auto auto 21rem; gap: 3.4rem; }
+.nick { display: grid; gap: .5rem; }
+.nick input { width: 100%; max-width: 26rem; height: 3.6rem; padding: 0 1.4rem; border: .18rem solid var(--ink); border-radius: 1.8rem; background: var(--paper); color: inherit; font: 700 1.35rem/1 'Golos Text'; user-select: text; -webkit-user-select: text; }
+.lobby .opts { width: 21rem; }
+.lobby .pair { display: flex; gap: 1.6rem; }
+.lobby .pair > div { display: grid; gap: .25rem; }
+.lobby .host, .lobby.hosting .guest { display: none; }
+.lobby.hosting .host { display: grid; }
+.rules { font-size: 1.2rem; line-height: 1.4; }
+.lobby .launch { display: grid; gap: .6rem; }
+.lobby .start { min-height: 4.8rem; border-radius: 2.4rem; padding: 0 1.4rem; font-size: 1.75rem; white-space: nowrap; }
+.lobby .launch p { min-height: 2.7em; font-weight: 600; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+.btn-main[aria-disabled=true], .btn-main[aria-disabled=true]:hover { background: #dfe4f0; color: var(--ink-2); cursor: default; transform: none; }
+.btn-main.undo { background: var(--ink); }
+.btn-main.undo:hover { background: #2c3677; }
+
+.alert { position: absolute; right: var(--r); bottom: 18.4rem; z-index: 5; max-width: 32rem; padding: 1rem 1.8rem; border-radius: 1.8rem; background: var(--azalea); color: #fff; font-size: 1.2rem; font-weight: 600; }
+.alert:empty { display: none; }
+
+.screen.is-lan .solo-only, .screen:not(.is-lan) .lan-only { display: none; }
+.rows.lan { width: 26rem; }
+.rows.lan .row { width: 25rem; }
+.rows.lan .row { grid-template-columns: 1.4rem .8rem minmax(0, 1fr) auto; }
+.rows .row.ai { font-weight: 500; background: rgb(255 255 255 / .74); }
+.row.ai span::after, .results .ai td:nth-child(2)::after { content: 'AI'; margin-left: .55rem; padding: .05rem .4rem; border-radius: .4rem; background: var(--ink-2); color: #fff; font-size: max(.78rem, 11px); font-weight: 700; }
+.results .ai td { font-weight: 500; background: #f6f8fd; }
+.is-lan th { white-space: nowrap; }
+.pause.is-lan { background: none; }
+.pause .sub { margin-top: 1rem; font-size: 1.15rem; font-weight: 600; }
+
+@media (max-aspect-ratio: 3/2) and (min-height: 521px) {
+  .address .name { font-size: 3.5rem; }
+  .seats { width: 23rem; }
+  .lobby .board { gap: 1.8rem; grid-template-columns: minmax(0, 1fr) auto auto 15rem; }
+  .lobby .start { padding: 0 1rem; }
+}
+@media (max-height: 520px) {
+  .garage .launch { display: grid; gap: .4rem; }
+  .garage .lan { position: static; min-height: 2.8rem; padding: 0 1.2rem; font-size: 1.05rem; border-radius: 1.4rem; }
+  .address .name { font-size: 2.5rem; }
+  .address .name small { font-size: 1.1rem; }
+  .address .meta { display: flex; padding-block: .35rem .4rem; }
+  .address .meta span, .address .meta:has(.other:empty) { display: none; }
+  .address .other { font-size: 1.1rem; }
+  .seats { top: 4.7rem; width: 22rem; gap: .2rem; }
+  .seat { height: 2.65rem; gap: 0; padding-left: 1.2rem; line-height: 1.2; }
+  .seat b { font-size: 1.05rem; line-height: 1.2; }
+  .lobby .board { grid-template-columns: minmax(0, 1fr) auto auto 15rem; gap: 1.6rem; }
+  .nick { gap: .2rem; }
+  .nick input { height: 3rem; font-size: 16px; padding: 0 1rem; }
+  .lobby .opts { width: 18.5rem; }
+  .lobby .pair { gap: 1rem; }
+  .rules { font-size: 1rem; }
+  .lobby .launch { gap: .25rem; }
+  .lobby .start { min-height: 3.4rem; padding: 0 1rem; font-size: 1.4rem; }
+  .lobby .launch p { font-size: 12px; line-height: 1.25; min-height: 2.5em; }
+  .alert { bottom: 11.2rem; right: auto; left: 22.6rem; max-width: 27rem; padding: .7rem 1.4rem; font-size: 1.05rem; }
+  .pause .sub { margin-top: .4rem; font-size: 1rem; }
+}
+@media (max-height: 520px) and (max-width: 740px) {
+  .address .name { font-size: 1.9rem; }
+  .garage .lan { padding: 0 .8rem; font-size: 12px; }
+  .lobby .board { grid-template-columns: minmax(0, 1fr) auto auto 11.5rem; gap: 1rem; }
+  .lobby .start { font-size: 1.2rem; }
+  .seats { width: 19rem; }
+  .seats { top: 4.4rem; }
+  .alert { max-width: 16.4rem; } .lobby.on ~ .alert { max-width: 13.6rem; }
+  .seat { height: 2.45rem; }
+  .lobby .paint { width: 12.5rem; }
+  .lobby .opts { width: 15rem; }
+  .lobby .pair { gap: .4rem; }
+}

@@ -1,0 +1,66 @@
+<!doctype html><html lang="mn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>UI test</title><link rel="icon" href="data:,">
+<style>html,body{margin:0;height:100%;overflow:hidden}#game{position:fixed;inset:0;width:100%;height:100%}</style>
+<canvas id="game"></canvas><div id="ui"></div>
+<script type="module">
+// Stand-in scene and fake race. ?screen=loading|garage|help|count|go|race|final|wrong|pause|results&bg=dark&car=veyron&track=city&bg=snow&busy=1&p=0.6&live
+// Tuning: ?screen=tune&tab=power&own (own colours)&stock
+// LAN: ?screen=lobby&as=host|guest&n=1..6&state=wait|ready|race&urls=2&error, lanrace, lanpause, lanresults&over
+import { createUI } from '/src/ui/ui.js';
+import { CARS, CAR_IDS } from '/src/cars/specs.js';
+import { cleanTune } from '/src/cars/tuning.js';
+import { LENGTH, sample, setTrack, TRACKS } from '/src/track/trackData.js';
+const q = new URLSearchParams(location.search), screen = q.get('screen') || 'garage', dark = q.get('bg') === 'dark', snow = q.get('bg') === 'snow', track = q.get('track') || 'sakura', carId = q.get('car') || 'gtr'; setTrack(track);
+const cv = document.getElementById('game'), g = cv.getContext('2d'), outdoors = !['garage', 'tune', 'help', 'loading', 'lobby', 'connect'].includes(screen);
+function paint() {
+  const w = cv.width = innerWidth, h = cv.height = innerHeight, box = (c, x, y, a, b) => { g.fillStyle = c; g.fillRect(x, y, a, b); };
+  if (outdoors) {
+    box(dark ? '#20324a' : '#8cc8f4', 0, 0, w, h); g.fillStyle = dark ? '#4a5a75' : '#f7fbff'; g.beginPath(); g.moveTo(w * .3, h * .45); g.lineTo(w * .5, h * .12); g.lineTo(w * .7, h * .45); g.fill();
+    box(dark ? '#1c2f22' : '#77b255', 0, h * .45, w, h); g.fillStyle = dark ? '#26282c' : '#8a8d92'; g.beginPath(); g.moveTo(w * .47, h * .45); g.lineTo(w * .53, h * .45); g.lineTo(w * 1.05, h); g.lineTo(-w * .05, h); g.fill();
+    if (snow) { box('#fbfdff', 0, 0, w, h); g.fillStyle = '#e6ebf0'; g.beginPath(); g.moveTo(w * .47, h * .45); g.lineTo(w * .53, h * .45); g.lineTo(w * 1.05, h); g.lineTo(-w * .05, h); g.fill(); }
+    box('#b3121b', w / 2 - h * .13, h * .6, h * .26, h * .15);
+  } else {
+    box(dark ? '#14161a' : '#f2f3f4', 0, 0, w, h); box(dark ? '#23262c' : '#d9dcdf', 0, h * .58, w, h);
+    g.fillStyle = CARS[carId].colors[0].hex; g.beginPath(); g.ellipse(w / 2, h * .5, h * .5, h * .14, 0, 0, 7); g.fill();
+  }
+}
+paint(); addEventListener('resize', paint);
+const ui = window.ui = createUI(document.getElementById('ui')); window.log = [];
+for (const e of ['selectColor', 'tune', 'selectTrack', 'start', 'resume', 'restart', 'quit', 'volume', 'quality', 'lanOpen', 'lanUpdate', 'lanConfigure', 'lanStart', 'lanLeave', 'lanLobby']) ui.on(e, (v) => log.push([e, v]));
+// Saved builds, answered as main.js does.
+const builds = window.builds = {}, buildOf = (id) => builds[id] ??= { color: CARS[id].colors[0].hex, tune: cleanTune() }; let picked = carId;
+if (screen === 'tune' && !q.has('stock')) builds[carId] = { color: q.has('own') ? '#2e8b7a' : CARS[carId].colors[1].hex, tune: cleanTune({ finish: 2, stripes: 1, spoiler: 3, tint: 1, height: 1, rims: q.has('own') ? '#7a2e8b' : '#b98a3e', glow: '#19e0ff', engine: 1, tyres: 2, weight: 1, gearbox: 2 }) };
+ui.on('selectColor', (hex) => { buildOf(picked).color = hex; }); ui.on('tune', (tune) => { buildOf(picked).tune = tune; });
+ui.on('selectCar', (id) => { log.push(['selectCar', id]); picked = id; ui.setBuild(buildOf(id)); });
+const names = ['Та', 'Батбаяр', 'Мөнхтүвшин', 'Энхжаргал', 'Өлзийсайхан', 'Ганзориг'], ids = [carId, ...CAR_IDS, 'supra'];
+const place = (e, s, lat = 0) => { const p = sample(s); Object.assign(e.vehicle, { s: ((s % LENGTH) + LENGTH) % LENGTH, x: p.x + p.nx * lat, z: p.z + p.nz * lat }); };
+const race = window.race = { phase: 'racing', countdown: 0, time: 100, laps: 3, events: [], entries: names.map((name, i) => ({ name, isPlayer: !i, color: CARS[ids[i]].colors[i % CARS[ids[i]].colors.length].hex, lap: 2, position: [3, 1, 2, 4, 5, 6][i], lapTime: 83.42, lastLap: 118.204, bestLap: 116.871, totalTime: 354.112 + [3, 1, 2, 4, 5, 6][i] * 1.734, finished: i < 4, wrongWay: false, vehicle: { id: ids[i], spec: CARS[ids[i]], speed: 79.7, rpm: CARS[ids[i]].redlineRpm * .84, gear: 5, x: 0, z: 0, s: 0 } })) };
+race.player = race.entries[0]; race.entries.forEach((e) => { place(e, 2100 - e.position * 48, 2); e.progress = LENGTH + e.vehicle.s; });
+const me = race.player, tick = (dt = .016) => ui.updateRace(race, dt);
+// fake LAN data: longest names first
+const people = ['Мөнхтүвшинжаргал', 'Ану', 'Цэрэндондовдорж', 'Тэмүүлэн', 'ШШШШШШШШШШШШШШШШ', 'Bat <b>x</b>'];
+const guest = q.get('as') === 'guest', state = q.get('state') || 'wait';
+window.lobby = { hostId: 'p0', state: state === 'race' ? 'race' : 'lobby', laps: 3, difficulty: 'normal', track, aiFill: !q.has('noai'), urls: ['http://192.168.100.124:8080', 'http://10.211.155.102:8080'].slice(0, +(q.get('urls') || 1)),
+  players: people.slice(0, +(q.get('n') || 4)).map((name, i) => { const id = i ? CAR_IDS[(i * 5 + 2) % CAR_IDS.length] : carId; return { id: 'p' + i, name, carId: id, color: i === 1 ? '#2e8b7a' : CARS[id].colors[i % CARS[id].colors.length].hex, tune: i % 2 ? undefined : { engine: 3, tyres: i ? 3 : 2, weight: i ? 3 : 0 }, ready: state === 'ready' || i === 2, inRace: state === 'race' && i !== (guest ? 1 : 0), ping: 4 + i * 23 }; }) };
+window.myId = guest ? 'p1' : 'p0';
+if (screen.startsWith('lan')) {
+  race.isLan = true; race.over = q.has('over');
+  race.entries.forEach((e, i) => { if (i < 4) { e.id = 'p' + i; e.name = people[i]; } else e.id = null; e.isLocal = !i; });
+  Object.assign(race.entries[3], { finished: false, left: true }); if (!q.has('over')) race.entries[2].finished = false;
+}
+if (screen === 'loading') ui.showLoading(+(q.get('p') || .64));
+else if (!outdoors) { ui.showGarage({ carId, ...buildOf(carId), laps: 3, difficulty: 'normal', track }); if (q.has('busy')) ui.showBusy(true); if (screen === 'tune') { document.querySelector('.mod').click(); if (q.has('tab')) document.querySelector('#tab-' + q.get('tab')).click(); } if (screen === 'help') document.querySelector('.help').click(); if (screen === 'connect') { document.querySelector('.lan').click(); if (q.has('error')) ui.showLobbyError('Сүлжээний сервер олдсонгүй. Хост дээр «npm run lan» ажиллаж байгаа эсэхийг шалгана уу.'); }
+  if (screen === 'lobby') { localStorage.setItem('hurd.name', people[guest ? 1 : 0]); ui.showLobby(lobby, myId); if (q.has('error')) ui.showLobbyError('Бүх тоглогч бэлэн болоогүй байна'); } }
+else {
+  ui.showRace(); document.fonts.ready.then(() => setTimeout(() => {
+    if (screen === 'count' || screen === 'go') { race.phase = 'countdown'; race.countdown = 2.4; me.lap = 1; me.lapTime = 0; me.lastLap = me.bestLap = null; me.vehicle.speed = 0; me.vehicle.gear = 1; me.vehicle.rpm = 2600; }
+    tick();
+    if (screen === 'go') { race.phase = 'racing'; tick(); }
+    if (screen === 'final') { me.lap = 3; tick(); }
+    if (screen === 'wrong') { me.wrongWay = true; me.vehicle.gear = -1; me.vehicle.rpm = me.vehicle.spec.redlineRpm; tick(); }
+    if (screen === 'pause') ui.showPause(true); if (screen === 'lanpause') ui.showPause(true, { lan: true });
+    if (screen === 'results' || screen === 'lanresults') ui.showResults(race);
+    if (q.has('live')) { let t = 0; const f = () => { t += 1 / 60; me.lapTime += 1 / 60; me.vehicle.speed = 60 + 25 * Math.sin(t); me.vehicle.rpm = 4500 + 2400 * Math.sin(t * 3); race.entries.forEach((e) => place(e, 2100 - e.position * 48 + t * 60)); tick(1 / 60); requestAnimationFrame(f); }; f(); }
+  }, 300));
+}
+window.ready = document.fonts.ready;
+</script></html>

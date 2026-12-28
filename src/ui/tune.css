@@ -1,0 +1,94 @@
+/* Tuning: the garage panel, its button, and the +N mark of a tuned car. */
+.title .brand > div { position: relative; }
+.title .brand .maker { z-index: 2; } .title .brand .class { z-index: 1; }
+.title .level { margin-left: -1.4rem; padding: .65rem 1.5rem .65rem 2.4rem; border-radius: 0 1.4rem 0 0; background: var(--ink); color: #fff; font: italic 900 1.35rem/1 var(--display); }
+.title .level:empty, .seat .ride .level:empty { display: none; }
+.seat .ride .level { flex: none; display: inline-block; padding: .1rem .5rem; border-radius: .6rem; background: var(--ink); color: #fff; font-size: max(.9rem, 12px); font-weight: 700; line-height: 1.2; }
+.seat.me .ride .level { background: var(--yellow); color: var(--ink); }
+
+.mod { justify-self: start; min-height: 2.8rem; padding: 0 1.6rem; border-radius: 1.4rem; background: var(--yellow); font: italic 800 1.2rem/1 var(--display); }
+.mod:hover { background: var(--mist); }
+/* What an upgrade adds is yellow. */
+.spec .fill i.gain { background: var(--yellow); }
+.spec s { display: none; }
+
+.garage .tune { position: absolute; right: 0; top: 0; bottom: 0; width: 28rem; display: grid; grid-template: auto auto minmax(0, 1fr) / 1fr auto; background: var(--paper); border-radius: 4rem 0 0 4rem; padding-top: 2.2rem; visibility: hidden; transform: translateX(100%); transition: transform .3s cubic-bezier(.2,.8,.2,1), visibility 0s .3s; }
+.garage.tuning .tune { visibility: visible; transform: none; transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+.screen:not(.on) .tune { visibility: hidden !important; }
+.garage.tuning > .deck, .garage.tuning > .maps, .garage.tuning > .tools { display: none; }
+
+.tune h2 { margin: 0; padding-left: 2.2rem; align-self: center; font: italic 900 2.5rem/1 var(--display); letter-spacing: -.02em; }
+.tune .shut { display: flex; align-items: center; gap: .6rem; margin-right: 1.8rem; min-height: 2.8rem; padding: 0 1.3rem 0 1rem; border-radius: 1.4rem; background: var(--mist); font-weight: 600; }
+.tune .shut svg { width: 1.1rem; height: 1.1rem; }
+.tune .shut:hover, .tune .stock:hover { background: var(--yellow); }
+.tune .tabs { grid-column: 1 / -1; display: flex; gap: .3rem; margin-top: 1.3rem; padding-left: 2rem; border-bottom: .3rem solid var(--ink); }
+.tune .tabs button { min-height: 3rem; padding: 0 1.6rem; border-radius: 1.4rem 1.4rem 0 0; background: var(--mist); font: italic 700 1.25rem/1 var(--display); }
+.tune .tabs button:hover { background: var(--yellow); }
+.tune .tabs button[aria-selected=true] { background: var(--ink); color: #fff; }
+
+.tune .sheet { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 1.4rem; overflow: auto; overscroll-behavior: contain; padding: 1.3rem 1.8rem max(1.5rem, env(safe-area-inset-bottom)) 2rem; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.tune .page { flex: 1 0 auto; display: flex; flex-direction: column; gap: 1.15rem; }
+.tune .part { display: grid; gap: .5rem; }
+.tune .head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; white-space: nowrap; }
+.tune .head .label { color: var(--ink); font-size: max(1rem, 12px); }
+.tune .now { font-size: max(.95rem, 12px); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+
+.tune input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tune label { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tune .tiles { display: flex; gap: .3rem; }
+.tune .tile { flex: 1 1 auto; display: grid; place-items: center; min-height: 2.7rem; padding: .2rem .55rem; border-radius: 1.35rem; background: var(--mist); font-size: max(.95rem, 12px); font-weight: 600; line-height: 1.1; text-align: center; transition: background .15s; }
+.tune .tile:hover { background: var(--yellow); }
+.tune .tile:has(:checked) { background: var(--ink); color: #fff; }
+.tune .dots { display: flex; gap: .43rem; }
+.tune .factory { display: contents; }
+.tune .dot { flex: none; width: 2.3rem; height: 2.3rem; border-radius: 50%; background: var(--hex); box-shadow: inset 0 0 0 .1rem rgb(29 36 86 / .3); }
+.tune .dot.none { background: linear-gradient(135deg, transparent 47%, var(--azalea) 47% 53%, transparent 53%), var(--paper); box-shadow: inset 0 0 0 .15rem var(--ink-2); }
+.tune .own { background: radial-gradient(closest-side, var(--hex, #fff) 62%, transparent 64%), conic-gradient(#f33, #fd3, #3d5, #3df, #35f, #f3d, #f33); box-shadow: none; }
+.tune .own:not(.on)::before { content: ''; position: absolute; inset: 30%; background: linear-gradient(var(--ink), var(--ink)) center / 100% .22rem no-repeat, linear-gradient(var(--ink), var(--ink)) center / .22rem 100% no-repeat; }
+/* Chosen: a ring and a check mark, not only a colour. */
+.tune .dot:has(:checked), .tune .dot.on, .swatches button[aria-pressed=true] { outline: .22rem solid var(--ink); outline-offset: .14rem; }
+.tune .tile:has(:checked)::after, .tune .dot:has(:checked)::after, .tune .dot.on::after, .swatches button[aria-pressed=true]::after { content: ''; position: absolute; right: -.35rem; top: -.35rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--yellow) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d2456' stroke-width='4.500' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.500 4 4 8-9'/%3E%3C/svg%3E") center / 88% no-repeat; box-shadow: 0 0 0 .12rem #fff; pointer-events: none; }
+.tune .tile:has(:checked)::after { right: -.15rem; top: -.5rem; }
+.swatches button { position: relative; }
+#ui .tune label:has(:focus-visible) { outline: .24rem solid var(--azalea); outline-offset: .16rem; }
+
+.tune .stock { flex: none; align-self: stretch; min-height: 2.9rem; padding: 0 1.6rem; border-radius: 1.45rem; background: var(--mist); font-weight: 600; white-space: nowrap; }
+.tune .stock[aria-disabled=true] { background: none; color: var(--ink-2); box-shadow: inset 0 0 0 .1rem var(--line); cursor: default; }
+
+/* The four figures, as built -> now. */
+.tune .specs { gap: .9rem; padding-bottom: 1.2rem; margin-bottom: .2rem; border-bottom: .1rem solid var(--line); }
+.tune .spec { grid-template-columns: minmax(0, 1fr) auto; gap: .35rem 1rem; }
+.tune .spec .bar { grid-column: 1 / -1; grid-row: 2; }
+.tune .spec s:not([hidden]) { display: inline; text-decoration: none; color: var(--ink-2); font-weight: 700; font-size: .85em; }
+.tune .spec s::after { content: ''; display: inline-block; width: 1.1rem; height: .8rem; margin: 0 .5rem; background: var(--azalea); clip-path: polygon(0 36%, 55% 36%, 55% 0, 100% 50%, 55% 100%, 55% 64%, 0 64%); }
+
+@media (pointer: coarse) {
+  .tune .dots { flex-wrap: wrap; } .tune .dot { width: 3.3rem; height: 3.3rem; } .tune .tile { min-height: 3.3rem; border-radius: 1.65rem; }
+}
+
+/* 4:3 screens and phones: the car fills the width, so the panel goes to the bottom, in the place of the garage board. */
+@media (max-aspect-ratio: 3/2), (max-height: 520px) {
+  .garage .tune { top: auto; left: 0; width: auto; grid-template: auto minmax(0, 1fr) / 1fr auto; align-items: end; padding: 0; background: none; border-radius: 0; transform: translateY(100%); }
+  .tune h2 { position: absolute; clip-path: inset(50%); }
+  .tune .tabs { grid-column: 1; grid-row: 1; margin: 0; padding-left: var(--l); border: 0; }
+  .tune .tabs button { background: var(--paper); }
+  .tune .shut { grid-column: 2; grid-row: 1; margin-right: var(--r); min-height: 3rem; border-radius: 1.4rem 1.4rem 0 0; background: var(--paper); }
+  .tune .sheet { background: var(--paper); border-top: .3rem solid var(--ink); padding: 1.3rem var(--r) max(1.3rem, env(safe-area-inset-bottom)) var(--l); max-height: 23rem; align-self: stretch; flex-flow: row wrap; gap: .9rem 2.2rem; }
+  .tune .page:not([hidden]) { display: contents; }
+  .tune .tile { flex: none; min-height: 2.8rem; padding-inline: 1.1rem; white-space: nowrap; }
+  .tune .dots { flex-wrap: nowrap; } .tune .dot { width: 2.8rem; height: 2.8rem; }
+  .tune .stock { align-self: end; }
+  .tune .specs { flex: 1 0 100%; grid-template-columns: 1fr 1fr; gap: .7rem 2.2rem; padding-bottom: 1.1rem; margin: 0; }
+}
+/* Phones: one row, swiped sideways; the figures stay in view. */
+@media (max-height: 520px) {
+  .title .level { font-size: 1rem; padding-block: .4rem; }
+  .garage .paint { gap: .35rem; } .garage .mod { min-height: 2.9rem; }
+  .tune .tabs button, .tune .shut { min-height: 3.2rem; }
+  .tune .sheet { flex-flow: row nowrap; align-items: center; gap: 2rem; max-height: none; height: 10rem; padding-block: .4rem max(.4rem, env(safe-area-inset-bottom)); overflow: auto hidden; scrollbar-width: none; }
+  .tune .part { flex: none; gap: .6rem; } .tune .head { justify-content: flex-start; }
+  .tune .tile { min-height: 3.5rem; border-radius: 1.75rem; padding-inline: 1.2rem; } .tune .dot { width: 3.5rem; height: 3.5rem; } .tune .dots { gap: .6rem; }
+  .tune .stock { align-self: center; min-height: 3.5rem; border-radius: 1.75rem; }
+  .tune .specs { position: sticky; left: calc(-1 * var(--l)); z-index: 1; flex: none; width: 21rem; grid-template-columns: minmax(0, 1fr); gap: .3rem; margin-left: calc(-1 * var(--l)); padding: .4rem 1.2rem .4rem var(--l); border: 0; border-right: .1rem solid var(--line); background: var(--paper); box-sizing: content-box; }
+  .tune .specs .spec { gap: .1rem .6rem; }
+}

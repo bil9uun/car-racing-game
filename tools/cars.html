@@ -1,0 +1,73 @@
+<!doctype html><title>cars</title><link rel="icon" href="data:,">
+<body style="margin:0;background:#333;color:#eee;font:14px sans-serif"><canvas id="c" style="display:block"></canvas><div id="ui" style="position:fixed;left:10px;top:10px"></div>
+<script type="module">
+// Interactive check page: ?car=gtr&detail=race. tools/cars-shots.mjs drives window.cars.
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createPipeline } from '/src/render/pipeline.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { CARS, CAR_IDS } from '/src/cars/specs.js';
+import { createVehicle, stepVehicle } from '/src/physics/vehicle.js';
+import { createCameraRig } from '/src/camera/cameraRig.js';
+import { createCarVisual, ensureCar, loadCars } from '/src/cars/carVisual.js';
+const q = new URLSearchParams(location.search);
+const pipe = createPipeline(document.getElementById('c')), { renderer } = pipe;
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 300);
+const hdr = q.get('env') && await new HDRLoader().loadAsync(`/hdri/${q.get('env')}.hdr`); // ?env=env: the game's environment instead of RoomEnvironment
+if (hdr) hdr.mapping = T.EquirectangularReflectionMapping;
+const pmrem = new T.PMREMGenerator(renderer);
+scene.environment = hdr ? pmrem.fromEquirectangular(hdr).texture : pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+scene.background = hdr || new T.Color(0x9fc0de);
+const sun = new T.DirectionalLight(0xfff0d8, 3); sun.position.set(6, 9, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 }); sun.shadow.normalBias = 0.02; scene.add(sun);
+const ground = new T.Mesh(new T.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x55585c, roughness: 0.9 })); ground.receiveShadow = true; scene.add(ground);
+const ctl = new OrbitControls(cam, renderer.domElement); cam.position.set(4, 1.6, 5.5); ctl.target.set(0, 0.5, 0);
+await loadCars(renderer);
+await Promise.all(CAR_IDS.flatMap(id => ['high', 'race'].map(d => ensureCar(id, d)))); // the check page switches cars synchronously
+let list = [], fake, auto = true;
+const make = (x = 0, z = 0) => ({ x, y: 0, z, heading: 0, pitch: 0, roll: 0, steerAngle: 0, brake: 0, handbrake: false, wheels: [0, 1, 2, 3].map(() => ({ spin: 0, steer: 0, compression: 0 })) });
+const show = (id, detail = 'high', color, tune) => { list.forEach(c => c.v.dispose()); fake = make(); list = [{ v: createCarVisual(id, { detail, color, tune }), f: fake }]; list[0].hubY = ['FL', 'FR', 'RL', 'RR'].map(w => list[0].v.root.getObjectByName('wheel_' + w).parent.position.y); scene.add(list[0].v.root); };
+const steer = a => { fake.wheels[0].steer = fake.wheels[1].steer = a; };
+window.cars = {
+  T, scene, cam, ids: CAR_IDS, specs: CARS, show,
+  grid(tune) { list.forEach(c => c.v.dispose()); list = [0, 1, 2, 3, 4, 5].map(i => { const id = CAR_IDS[i], f = make((i % 3 - 1) * 3.2, (i > 2 ? -6 : 0)); const v = createCarVisual(id, { detail: 'race', color: (CARS[id].colors[(i + 1) % 5] ?? CARS[id].colors[0]).hex, tune }); scene.add(v.root); return { v, f }; }); },
+  cockpit(id, mode = 'cockpit') { // the game's own cockpit camera on a real vehicle
+    show(id); auto = false; const v = createVehicle(id, { s: 0, lateral: 0 }), rig = createCameraRig(cam); rig.setCockpit(list[0].v.cockpit); rig.mode = mode;
+    list[0].v.update(v, 0); rig.snap(v); rig.update(v, 0.016); pipe.setView(scene, cam); pipe.render(0.016);
+    return rig.mode;
+  },
+  tune(t) { list.forEach(c => c.v.setTune(t)); },
+  night(on) { sun.intensity = on ? 0.05 : 3; scene.environmentIntensity = on ? 0.06 : 1; scene.background = on ? new T.Color(0x05070d) : hdr || new T.Color(0x9fc0de); },
+  fog(density) { scene.fog = density ? new T.FogExp2(0xb8cbd8, density) : null; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); },
+  draw({ p, t, f = 30, ...s }) { // one still frame
+    auto = false; Object.assign(fake ?? {}, { brake: s.brake ?? 0, pitch: s.pitch ?? 0, roll: s.roll ?? 0, groundPitch: 0, groundRoll: 0 });
+    steer(s.steer ?? 0); fake.wheels.forEach(w => { w.spin = s.spin ?? 0; });
+    list.forEach(c => c.v.update(c.f, 0)); cam.fov = f; cam.updateProjectionMatrix(); cam.position.set(...(p === 'eye' ? list[0].v.eye.toArray() : p)); cam.lookAt(...t);
+    renderer.info.autoReset = false; renderer.info.reset(); pipe.setView(scene, cam); pipe.render(0.016);
+    return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+  },
+  drive(id, seconds, input) { // the real physics vehicle; returns how far each tyre is from the road plane
+    show(id); auto = false; const v = createVehicle(id, { s: 0, lateral: 0 }), { v: vis } = list[0];
+    const spins = v.wheels.map(w => w.spin);
+    for (let i = 0; i < seconds * 120; i++) stepVehicle(v, input, 1 / 120);
+    vis.update(v, 0.016); vis.root.updateMatrixWorld(true);
+    const road = new T.Object3D(); road.position.set(v.x, v.y, v.z); road.rotation.set(v.groundPitch, v.heading, v.groundRoll, 'YXZ'); road.updateMatrixWorld();
+    const gap = ['FL', 'FR', 'RL', 'RR'].map((w, i) => { const o = vis.root.getObjectByName('wheel_' + w); return +((road.worldToLocal(o.getWorldPosition(new T.Vector3())).y - list[0].hubY[i]) * 1000).toFixed(1); });
+    return { gapMm: gap, speed: +v.speed.toFixed(1), pitch: +v.pitch.toFixed(4), roll: +v.roll.toFixed(4), steer: +v.wheels[0].steer.toFixed(3), steerAngle: +v.steerAngle.toFixed(3), spinForward: v.wheels.every((w, i) => w.spin > spins[i]), comp: v.wheels.map(w => +w.compression.toFixed(4)) };
+  },
+  count() { let calls = 0, tris = 0; list.forEach(c => c.v.root.traverse(o => { if (o.isMesh) { calls++; tris += (o.geometry.index ?? o.geometry.attributes.position).count / 3; } })); return { calls, tris }; },
+  frameMs(n = 60) { const gl = renderer.getContext(), px = new Uint8Array(4), t = performance.now(); for (let i = 0; i < n; i++) { pipe.render(0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t) / n).toFixed(2); },
+  list: () => list,
+};
+show(q.get('car') ?? 'gtr', q.get('detail') ?? 'high', undefined, q.has('tune') && JSON.parse(q.get('tune'))); // &tune={"finish":3}
+const ui = document.getElementById('ui');
+for (const id of CAR_IDS) for (const d of ['high', 'race']) { const b = document.createElement('button'); b.textContent = `${id} ${d}`; b.onclick = () => show(id, d); ui.append(b); }
+pipe.setView(scene, cam);
+renderer.setAnimationLoop(ms => {
+  if (!auto) return;
+  const t = ms / 1000; ctl.update(); steer(Math.sin(t) * 0.5); fake.brake = t % 4 > 3 ? 1 : 0; fake.wheels.forEach(w => { w.spin = t * 3; });
+  list.forEach(c => c.v.update(c.f, 0.016)); pipe.render(0.016);
+});
+window.ready = true;
+</script></body>

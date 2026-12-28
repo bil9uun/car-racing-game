@@ -1,0 +1,40 @@
+<!-- Bakes the foliage card atlas (public/textures/world/foliage.webp). Open with the dev server; the PNG/WebP is in window.atlas. -->
+<body style="margin:0;background:#467"><script type="module">
+import * as T from 'three';
+const C=512,cv=document.createElement('canvas');document.body.append(cv);
+const r=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,preserveDrawingBuffer:true,premultipliedAlpha:true});
+r.setPixelRatio(1);r.setSize(C*4,C*2,false);r.setClearColor(0,0);r.setScissorTest(true);
+let seed=11;const R=(a=1,b)=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;const v=seed/2**32;return b===undefined?v*a:a+v*(b-a)};
+const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+class B{constructor(){this.p=[];this.c=[]}
+ tri(a,b,c,ca,cb,cc){for(const v of[a,b,c])this.p.push(v.x,v.y,v.z);for(const k of[ca,cb,cc])this.c.push(k.r,k.g,k.b)}
+ mesh(){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(this.p,3));g.setAttribute('color',new T.Float32BufferAttribute(this.c,3));return new T.Mesh(g,mat)}}
+const V=(x,y,z=0)=>new T.Vector3(x,y,z),K=(h)=>new T.Color(h),mix=(a,b,t)=>a.clone().lerp(b,t);
+const lit=(n,ao)=>ao*(.72+.28*Math.max(0,n.dot(V(-.35,.75,.56))));
+function twig(b,a,c,w,col){const d=c.clone().sub(a),s=V(-d.y,d.x).normalize().multiplyScalar(w),k=col.clone().multiplyScalar(R(.8,1.1));b.tri(a.clone().add(s),a.clone().sub(s),c.clone().addScaledVector(s,.7),k,k,k);b.tri(a.clone().sub(s),c.clone().addScaledVector(s,-.7),c.clone().addScaledVector(s,.7),k,k,k)}
+function flower(b,pos,rad,depth){const q=new T.Quaternion().setFromEuler(new T.Euler(R(-.9,.9),R(-.9,.9),R(6.28))),n=V(0,0,1).applyQuaternion(q),L=lit(n,.62+.38*depth);
+ const tint=R(),rim=mix(K('#fff2f5'),K('#ffd9e4'),tint).multiplyScalar(L),mid=mix(K('#fcd3df'),K('#f7b3c8'),tint).multiplyScalar(L*.97),cen=K('#d8587f').multiplyScalar(L);
+ for(let i=0;i<5;i++){const a0=i*1.2566,pt=(rr,a,z)=>V(Math.cos(a)*rr,Math.sin(a)*rr,z).multiplyScalar(rad).applyQuaternion(q).add(pos);
+  const o=pt(.08,a0,0),l=pt(.62,a0-.46,.16),rt=pt(.62,a0+.46,.16),tl=pt(1,a0-.27,.2),tr=pt(1,a0+.27,.2),nt=pt(.86,a0,.17),m=pt(.5,a0,.05);
+  b.tri(o,l,m,cen,mid,mid);b.tri(o,m,rt,cen,mid,mid);b.tri(l,tl,m,mid,rim,mid);b.tri(tl,nt,m,rim,rim,mid);b.tri(nt,tr,m,rim,rim,mid);b.tri(tr,rt,m,rim,mid,mid)}
+ const y=K('#e9b44c').multiplyScalar(L);for(let i=0;i<5;i++){const a=R(6.28),c=V(Math.cos(a)*.24,Math.sin(a)*.24,.25).multiplyScalar(rad).applyQuaternion(q).add(pos),s=rad*.07;b.tri(c.clone().add(V(s,0)),c.clone().add(V(-s,0)),c.clone().add(V(0,s*1.6)),y,y,y)}}
+function leaf(b,p,ang,len,wid,c1,c2,ao,z=0){const q=new T.Quaternion().setFromEuler(new T.Euler(R(-.7,.7),R(-.7,.7),ang)),n=V(0,0,1).applyQuaternion(q),L=lit(n,ao),k=mix(c1,c2,R()).multiplyScalar(L),k2=k.clone().multiplyScalar(.78),f=(x,y)=>V(x*len,y*wid,0).applyQuaternion(q).add(p).add(V(0,0,z));
+ const pts=[[0,0],[.25,.8],[.5,1],[.78,.6],[1,0]];for(let i=0;i<4;i++){const A=f(pts[i][0],0),Bb=f(pts[i+1][0],0);b.tri(A,Bb,f(...pts[i]),k2,k2,k);b.tri(Bb,f(...pts[i+1]),f(...pts[i]),k2,k,k);b.tri(A,Bb,f(pts[i][0],-pts[i][1]),k2,k2,k);b.tri(Bb,f(pts[i+1][0],-pts[i+1][1]),f(pts[i][0],-pts[i][1]),k2,k,k)}}
+function cherry(i){const b=new B(),br=K('#4a342e');const tips=[];
+ for(let t=0;t<9;t++){let a=V(R(-.12,.12),-.95,-.4),dir=-1.2+t*.3+R(-.12,.12)+Math.PI/2;const n=6,st=R(.2,.3);for(let j=0;j<n;j++){dir+=R(-.22,.22);const c=a.clone().add(V(Math.cos(dir)*st,Math.sin(dir)*st*.95,R(-.03,.06)));if(Math.hypot(c.x,c.y+.1)>.8)break;twig(b,a,c,.012-.0014*j,br);if(j>0)for(let k=0;k<(j>1?17:8);k++)tips.push(a.clone().lerp(c,R()));a=c}}
+ tips.sort((a,c)=>a.z-c.z);const N=tips.length;let id=0;for(const t of tips){const depth=(id++)/N;const p=t.clone().add(V(R(-.14,.14),R(-.14,.14),.05+depth*.5+R(.1)));if(Math.hypot(p.x,p.y)>.9)continue;const m=R()<.55?2:1;for(let k=0;k<m;k++)flower(b,p.clone().add(V(R(-.05,.05),R(-.05,.05),R(.05))),R(.036,.05),depth);
+  if(R()<.012*(i+1))leaf(b,p,R(6.28),.085,.024,K('#8d5a35'),K('#7d8a3c'),.9,.05)}
+ return b.mesh()}
+function cedar(i){const b=new B(),br=K('#5b4630'),g1=K('#2d4f22'),g2=K('#5f8436');
+ const spray=(a,dir,len,z,lvl)=>{const n=lvl?7:12;let p=a.clone();for(let j=0;j<n;j++){dir+=R(-.09,.09)-(.02);const c=p.clone().add(V(Math.cos(dir),Math.sin(dir)).multiplyScalar(len/n));twig(b,p.clone().setZ(z),c.clone().setZ(z),lvl?.006:.012,br);const f=1-j/n;
+  if(!lvl){spray(c,dir+R(.5,.85),len*(.18+.42*f),z+R(-.1,.25),1);spray(c,dir-R(.5,.85),len*(.18+.42*f),z+R(-.1,.25),1)}
+  else for(let k=0;k<7;k++)leaf(b,p.clone().lerp(c,R()),dir+R(-.95,.95),R(.055,.09),.0085,g1,g2,.55+.45*(z+.3),z+R(.05));p=c}};
+ spray(V(0,-.96),Math.PI/2+R(-.1,.1),1.8,0,0);if(i){spray(V(0,-.9),Math.PI/2+.5,1.2,-.2,0);spray(V(0,-.9),Math.PI/2-.5,1.2,-.2,0)}return b.mesh()}
+function broad(){const b=new B(),br=K('#54412f'),g1=K('#3f7a24'),g2=K('#93bd45');const T0=[];
+ for(let t=0;t<8;t++){let a=V(0,-.95,-.3),dir=-1.15+t*.33+Math.PI/2+R(-.1,.1);for(let j=0;j<6;j++){dir+=R(-.25,.25);const c=a.clone().add(V(Math.cos(dir)*.27,Math.sin(dir)*.27));if(Math.hypot(c.x,c.y)>.8&&j)break;twig(b,a,c,.01,br);if(j)for(let k=0;k<34;k++)T0.push(a.clone().lerp(c,R()));a=c}}
+ T0.forEach((p,i)=>{p.x+=R(-.16,.16);p.y+=R(-.16,.16);if(Math.hypot(p.x,p.y)<.82){const d=i/T0.length;leaf(b,p,R(6.28),R(.09,.14),R(.03,.042),g1,g2,.5+.5*R(),R(.6))}});return b.mesh()}
+function bamboo(){const b=new B(),br=K('#8a9a4a'),g1=K('#4d8428'),g2=K('#a5c654');for(let t=0;t<9;t++){let a=V(0,.75,-.2),dir=-Math.PI/2+(t-4)*.32+R(-.1,.1);for(let j=0;j<7;j++){dir+=R(-.14,.14)-Math.sign(Math.cos(dir))*.05;const c=a.clone().add(V(Math.cos(dir)*.22,Math.sin(dir)*.22));if(Math.hypot(c.x,c.y)>.85&&j)break;twig(b,a,c,.006,br);for(let k=0;k<7;k++){const p=a.clone().lerp(c,R());if(Math.hypot(p.x,p.y)<.72)leaf(b,p,dir+R(-.9,.9),R(.2,.3),R(.014,.021),g1,g2,.55+.45*R(),R(.5))}a=c}}return b.mesh()}
+const cam=new T.OrthographicCamera(-1,1,1,-1,-10,10);
+[()=>cherry(0),()=>cherry(1),()=>cherry(2),()=>cherry(0),()=>cedar(0),()=>cedar(1),broad,bamboo].forEach((f,i)=>{const s=new T.Scene();s.add(f());const x=(i%4)*C,y=(1-(i>>2))*C;r.setViewport(x,y,C,C);r.setScissor(x,y,C,C);r.render(s,cam)});
+window.atlas=cv.toDataURL('image/webp',.92);
+</script></body>

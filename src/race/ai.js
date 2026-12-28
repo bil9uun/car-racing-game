@@ -1,0 +1,205 @@
+// AI drivers: racing line, speed profile, steering, traffic, recovery. No three.js, no DOM.
+// Everything here is positive to the LEFT (lateral, curvature, angles); only the final input.steer is flipped (+1 = right).
+import { CARS, CAR_IDS } from '../cars/specs.js';
+import { upgradeKey } from '../cars/tuning.js';
+import { createVehicle, resetVehicle } from '../physics/vehicle.js';
+import { COUNT, STEP, LENGTH, HALF_WIDTH, sample, deltaS, trackId, wrap } from '../track/trackData.js';
+
+const G = 9.81, RHO = 1.2, MAX_STEER = .55;
+const LINE_EDGE = HALF_WIDTH - 1.5; // |lateral| limit of the car centre on the racing line
+const PASS_EDGE = HALF_WIDTH - .9; // and while avoiding others
+/** pace: share of the player's car potential the AI aims for; rubber: how much the pace bends with the gap to the player. */
+const DIFFICULTY = { easy: { pace: .86, rubber: .06 }, normal: { pace: .93, rubber: .04 }, hard: { pace: .99, rubber: .02 } };
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const approach = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
+const at = (A, s) => { const f = wrap(s) / STEP, i = Math.floor(f) % COUNT; return A[i] + (A[(i + 1) % COUNT] - A[i]) * (f - Math.floor(f)); };
+
+const lines = {}, profiles = {}; // by track, and by track and car
+/** Minimum-curvature line: { offset, curvature } at every track sample. Refined from 48 m knots down to 6 m. */
+export function racingLine() {
+  if (lines[trackId]) return lines[trackId];
+  let m = Math.round(LENGTH / 48), off = new Float64Array(m);
+  for (;;) {
+    const c = Array.from({ length: m }, (_, i) => sample(i * LENGTH / m)), w = (i) => (i + m) % m;
+    const px = (i) => c[i].x + c[i].nx * off[i], pz = (i) => c[i].z + c[i].nz * off[i];
+    for (let pass = 0; pass < 400; pass++) for (let i = 0; i < m; i++) {
+      // exact minimiser of the squared second differences for this knot, projected on its normal
+      const a = w(i - 2), b = w(i - 1), d = w(i + 1), e = w(i + 2);
+      const tx = (4 * (px(b) + px(d)) - px(a) - px(e)) / 6 - c[i].x, tz = (4 * (pz(b) + pz(d)) - pz(a) - pz(e)) / 6 - c[i].z;
+      off[i] = clamp(tx * c[i].nx + tz * c[i].nz, -LINE_EDGE, LINE_EDGE);
+    }
+    if (LENGTH / m < 8) break;
+    const old = off, n = m; m *= 2;
+    off = Float64Array.from({ length: m }, (_, i) => (i % 2 ? (old[(i - 1) / 2] + old[((i + 1) / 2) % n]) / 2 : old[i / 2]));
+  }
+  const smooth = (A, r) => A.map((_, i) => { let t = 0; for (let k = -r; k <= r; k++) t += A[(i + k + COUNT) % COUNT]; return t / (2 * r + 1); });
+  const offset = smooth(Float64Array.from({ length: COUNT }, (_, i) => { const f = i / COUNT * m, j = Math.floor(f); return off[j] + (off[(j + 1) % m] - off[j]) * (f - j); }), 2);
+  const P = Array.from(offset, (o, i) => { const c = sample(i * STEP); return [c.x + c.nx * o, c.z + c.nz * o]; });
+  const curvature = smooth(Float64Array.from(P, (p, i) => {
+    const a = P[(i + COUNT - 2) % COUNT], b = P[(i + 2) % COUNT], ux = p[0] - a[0], uz = p[1] - a[1], vx = b[0] - p[0], vz = b[1] - p[1];
+    return 2 * (uz * vx - ux * vz) / (Math.hypot(ux, uz) * Math.hypot(vx, vz) * Math.hypot(ux + vx, uz + vz));
+  }), 3);
+  return (lines[trackId] = { offset, curvature });
+}
+
+/** Grip and power of a car, from the physics set-up. Factors found by driving the real model at the limit. */
+export function abilities(id, tune) {
+  const { phys, spec } = createVehicle(id, {}, undefined, tune), top = spec.topSpeed / 3.6;
+  return {
+    top,
+    grip: (v) => phys.muF * (G + .5 * RHO * phys.cla * v * v / spec.mass) * .9,
+    drive: (v) => Math.min((spec.drive === 'AWD' ? .95 : .62) * phys.muR * G, .86 * spec.powerPs * 735.5 / spec.mass / Math.max(v, 1)) - .5 * RHO * phys.cda * v * v / spec.mass,
+  };
+}
+
+/** Fastest speed at every track sample. limit: corners + braking on the racing line; middle: the same for a car
+ *  that keeps its distance from the track centre (off the line); lap: limit + engine power. */
+export function speedProfile(id, tune) {
+  const key = `${trackId}/${id}/${upgradeKey(tune)}`;
+  if (profiles[key]) return profiles[key];
+  const { curvature } = racingLine(), car = abilities(id, tune);
+  const slope = Array.from({ length: COUNT }, (_, i) => sample(i * STEP).slope);
+  const spare = (v, k) => Math.sqrt(Math.max(.05, 1 - (v * v * Math.abs(k) / car.grip(v)) ** 2)); // friction circle
+  const cornerAndBrake = (bends) => {
+    const limit = Float64Array.from(bends, (k) => {
+      let v = 60;
+      for (let i = 0; i < 12; i++) v = (v + Math.min(car.top, Math.sqrt(car.grip(v) / Math.max(Math.abs(k), 1e-5)))) / 2;
+      return v;
+    });
+    for (let i = 2 * COUNT; i > 0; i--) { // backwards, twice round
+      const a = (i - 1) % COUNT, b = i % COUNT, v = limit[b];
+      limit[a] = Math.min(limit[a], Math.sqrt(v * v + 2 * STEP * (car.grip(v) * .85 * spare(v, bends[b]) + G * slope[a])));
+    }
+    return limit;
+  };
+  const limit = cornerAndBrake(curvature), middle = cornerAndBrake(Float64Array.from(curvature, (_, i) => sample(i * STEP).curvature));
+  const lap = limit.slice();
+  for (let i = 0; i < 2 * COUNT; i++) {
+    const a = i % COUNT, b = (i + 1) % COUNT, v = lap[a];
+    lap[b] = Math.min(lap[b], Math.sqrt(Math.max(25, v * v + 2 * STEP * (Math.min(car.drive(v), car.grip(v) * spare(v, curvature[a])) - G * slope[a]))));
+  }
+  return (profiles[key] = { limit, middle, lap });
+}
+
+/** Ideal lap time on the active track, seconds. */
+const lapTime = (id, tune) => speedProfile(id, tune).lap.reduce((t, v) => t + STEP / v, 0);
+/** Of [{ carId, tune }] the one with the slowest lap: the pace reference when several people race. */
+export const slowest = (people) => [...people].sort((a, b) => lapTime(b.carId, b.tune) - lapTime(a.carId, a.tune))[0];
+
+const CLASSES = ['C', 'A', 'B', 'S'];
+/** Opponents for a car, fastest first: its own class, then the cars of the neighbouring classes with the closest lap times. */
+export function rivals(id, count) {
+  const steps = (o) => Math.abs(CLASSES.indexOf(CARS[o].class) - CLASSES.indexOf(CARS[id].class)), gap = (o) => Math.abs(lapTime(o) - lapTime(id));
+  const field = [...CAR_IDS].sort((a, b) => steps(a) - steps(b) || gap(a) - gap(b));
+  return field.slice(0, count).sort((a, b) => lapTime(a) - lapTime(b));
+}
+
+/** rubber: false gives a steady pace that does not depend on race.player. */
+export function createDriver(entry, { difficulty = 'normal', playerCar = entry.vehicle.id, playerTune = entry.tune, skill = .5, random = Math.random, rubber = true }) {
+  const me = entry.vehicle, level = DIFFICULTY[difficulty], line = racingLine();
+  const { limit: own, middle } = speedProfile(me.id, entry.tune), reference = speedProfile(playerCar, playerTune).lap;
+  const phase = random() * 6.28, habit = (random() - .5) * .8; // habit: metres off the ideal line
+  const input = { throttle: 0, brake: 0, steer: 0, handbrake: false, shiftUp: false, shiftDown: false };
+  let shift = null, lastBase = 0; // current lateral offset from the racing line; line offset one step ago
+  let passing = null, passLeft = false; // car being passed and the chosen side
+  let stuck = 0, reversing = 0, tries = 0, clock = 0;
+  const stats = { unstuck: 0, resets: 0 };
+
+  /** Where to drive across the track, and how fast at most, given the cars around. free: speed without traffic. */
+  function traffic(race, want, free) {
+    let lo = -PASS_EDGE, hi = PASS_EDGE, cap = Infinity, edge = PASS_EDGE, hazard = null;
+    const v = me.speed;
+    for (const e of race.entries) {
+      const o = e.vehicle; if (o === me) continue;
+      const ds = deltaS(me.s, o.s), closing = v - o.speed, side = me.lateral - o.lateral; // side > 0: I am left of it
+      const turned = Math.abs(Math.sin(o.heading - sample(o.s).heading)); // a spun car blocks more of the road
+      const room = (me.spec.width + o.spec.width + turned * 2.8) / 2 + (closing > 12 ? 1.4 : .55), length = (me.spec.length + o.spec.length) / 2;
+      if (ds < -length - 2 || ds > length + 8 + Math.max(0, closing) * 3 + v * .15) continue;
+      if (Math.abs(ds) < length + 1) { // alongside: leave space on that side
+        if (side > 0) lo = Math.max(lo, Math.min(o.lateral + room, PASS_EDGE)); else hi = Math.min(hi, Math.max(o.lateral - room, -PASS_EDGE));
+        if (ds > length - .8 && Math.abs(side) < room - .6) cap = Math.min(cap, o.speed - 1);
+        continue;
+      }
+      if (ds < 0) continue;
+      if (Math.abs(want - o.lateral) < room || Math.abs(side) < room) { // it is in my way: choose a side
+        const left = o.lateral + room, right = o.lateral - room;
+        if (o.speed < 5 && left > edge && right < -edge) { edge = HALF_WIDTH + 2; lo = -edge; hi = edge; } // blocked road: use the grass
+        const canLeft = left <= edge, canRight = right >= -edge;
+        const cost = (l) => Math.abs(me.lateral - l) + .5 * Math.abs(want - l) - (passing === o && passLeft === (l === left) ? 2 : 0); // stick to a choice
+        const goLeft = canLeft && (!canRight || cost(left) < cost(right));
+        if (ds < length + 45) { passing = o; passLeft = goLeft; }
+        if (free > o.speed + 1.5) { if (goLeft) lo = Math.max(lo, left); else if (canRight) hi = Math.min(hi, right); }
+        if (closing > 12 && (canLeft || canRight)) hazard = goLeft ? left : right;
+        if (Math.abs(side) < room - (closing > 12 ? .8 : .4)) cap = Math.min(cap, Math.max(0, o.speed) + Math.sqrt(2 * 5 * Math.max(0, ds - length - 1.5)));
+      }
+    }
+    return { lateral: lo > hi ? hazard ?? me.lateral : clamp(want, lo, hi), cap, edge }; // no gap: avoid the slow car first, else hold position
+  }
+
+  function paceNow(race) {
+    const gap = rubber && !entry.isPlayer ? entry.progress - race.player.progress : 0; // > 0: ahead of the player
+    const bend = -level.rubber * clamp(gap / 300, -.6, 1);
+    const lapse = .012 * (1 - skill) * (1 + Math.sin(me.s / 170 + phase));
+    return { ref: level.pace * (1 - .05 * (1 - skill)) + bend - lapse, own: Math.min(1, level.pace + .06) - .03 * (1 - skill) - lapse };
+  }
+
+  function update(race, dt) {
+    const v = Math.max(0, me.speed), c = sample(me.s);
+    let off = me.heading - c.heading; off = Math.atan2(Math.sin(off), Math.cos(off));
+    clock += dt;
+
+    // Recovery: reverse out, and after two failed tries go back to the track centre
+    if (reversing > 0) {
+      reversing -= dt;
+      input.throttle = 0; input.brake = .7; input.steer = clamp(off * 2, -1, 1);
+      return input;
+    }
+    stuck = Math.abs(me.speed) < 2 ? stuck + dt : Math.max(0, stuck - dt);
+    if (stuck > 1.6) {
+      stuck = 0;
+      if (++tries > 2 || Math.abs(off) > 2) { resetVehicle(me, me.s, clearLateral(race)); tries = 0; stats.resets++; shift = null; }
+      else { reversing = 1.4; stats.unstuck++; }
+    } else if (v > 15) tries = 0;
+
+    // Speed without traffic. Off the racing line the corners are tighter, so move towards the centreline limit.
+    const ahead = 7 + v * .42, base = at(line.offset, me.s + ahead);
+    if (shift === null) { shift = me.lateral - base; lastBase = base; }
+    const look = me.s + v * .12, pace = paceNow(race), offLine = clamp((Math.abs(shift - habit) - .5) / 3, 0, 1);
+    const best = at(own, look), corner = best + Math.min(0, at(middle, look) - best) * offLine;
+    const free = Math.min(corner * pace.own, at(reference, look) * pace.ref);
+
+    // Lateral plan: slower moves when the tyres are already busy cornering
+    const plan = traffic(race, clamp(base + habit, -LINE_EDGE, LINE_EDGE), free);
+    const busy = Math.min(1, v * v * Math.abs(c.curvature) / 11);
+    shift = approach(shift, plan.lateral - base, dt * (1.2 + Math.min(v, 40) * .07) * (1 - .5 * busy) + Math.abs(base - lastBase));
+    lastBase = base;
+    const lateral = clamp(base + shift, -plan.edge, plan.edge);
+
+    // Steering: pure pursuit of the point ahead, from the direction of travel, plus yaw damping
+    const p = sample(me.s + ahead), dx = p.x + p.nx * lateral - me.x, dz = p.z + p.nz * lateral - me.z;
+    const alpha = Math.atan2(dx, dz) - me.heading - me.drift * .35, bend = 2 * Math.sin(alpha) / Math.hypot(dx, dz);
+    const L = me.spec.wheelbase, angle = Math.atan(L * bend) + (bend * v - me.yawRate) * .12 + bend * v * v * .005;
+    const lock = Math.min(MAX_STEER, L * me.phys.muF * G / Math.max(v * v, 1) + .136); // what steer = 1 gives at this speed
+    input.steer = clamp(-angle / lock, -1, 1);
+
+    // Speed
+    let target = Math.min(free, plan.cap);
+    if (v > 20 && Math.abs(angle) > lock * 1.15) target = Math.min(target, v - 2); // front tyres are at the limit: slow down
+    if (Math.abs(me.lateral) > HALF_WIDTH + 1) target = Math.min(target, 28);
+    if (Math.abs(off) > .6) target = Math.min(target, 12);
+    const error = target - v;
+    input.throttle = clamp(.25 + error * .5, 0, 1);
+    input.brake = error < -.6 ? clamp((-error - .6) * .35, 0, Math.sqrt(Math.max(.1, 1 - (bend * v * v / 11) ** 2))) : 0; // keep grip for turning
+    if (input.brake > 0) input.throttle = 0;
+    input.throttle *= clamp(1.25 - Math.abs(me.drift) * 4, .2, 1); // breathe off when the tail moves
+    return input;
+  }
+
+  function clearLateral(race) {
+    const free = (l) => race.entries.every((e) => e.vehicle === me || Math.abs(deltaS(me.s, e.vehicle.s)) > 6 || Math.abs(e.vehicle.lateral - l) > 2.4);
+    return [0, 3.5, -3.5].find(free) ?? 0;
+  }
+
+  return { update, stats, skill };
+}

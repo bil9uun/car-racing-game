@@ -1,6 +1,7 @@
 // Tuning panel of the garage. ui.js owns the build (body colour and tune); this file shows it and reports changes.
 import { CARS } from '../cars/specs.js';
 import { cleanTune, COLOURS, effects, LOOKS, STOCK, UPGRADES } from '../cars/tuning.js';
+import { COMMON, FIRST_COMMON, wheelDesign, wheelPicture } from '../cars/wheelDesigns.js';
 
 /** Sum of the upgrade numbers, shown as +N. */
 export const upgradeLevel = (tune) => { const t = cleanTune(tune); return Object.keys(UPGRADES).reduce((sum, k) => sum + t[k], 0); };
@@ -26,7 +27,9 @@ const options = (key, { name, options: list }) => group(key, name, `<div class="
 const dot = (key, hex, name) => `<label class="dot${hex ? '' : ' none'}" title="${name}"${hex ? ` style="--hex:${hex}"` : ''}><input type="radio" name="tune-${key}" value="${hex}" aria-label="${name}"></label>`;
 const own = (key) => `<label class="dot own" title="Өөр өнгө сонгох"><input type="color" data-own="${key}" aria-label="Өөр өнгө сонгох"></label>`;
 const colours = (key, { name, options: list }) => group(key, name, `<div class="dots">${dot(key, '', NONE[key])}${list.map((hex) => dot(key, hex, NAMES[key][hex] ?? hex)).join('')}${own(key)}</div>`);
-const { finish, stripes, spoiler, height, tint } = LOOKS;
+const wheel = (d, i) => `<label class="wheel" title="${d.name}"><input type="radio" name="tune-wheels" value="${i}" aria-label="${d.name}">${wheelPicture(d)}</label>`;
+const wheels = group('wheels', LOOKS.wheels.name, `<div class="racks"><div class="rack"><label class="tile"><input type="radio" name="tune-wheels" value="0"><span>${LOOKS.wheels.options[0]}</span></label><span class="ownwheels"></span><span class="only">зөвхөн энэ машинд</span></div><div class="rack">${COMMON.map((d, i) => wheel(d, FIRST_COMMON + i)).join('')}</div></div>`);
+const { finish, stripes, spoiler, front, skirts, rear, arches, height, tint } = LOOKS;
 
 export const tuneHtml = (specs) => `<section class="tune" id="tune" aria-labelledby="tune-title">
   <h2 id="tune-title">Тоноглох</h2>
@@ -35,7 +38,7 @@ export const tuneHtml = (specs) => `<section class="tune" id="tune" aria-labelle
   <div class="sheet hit">
     <div class="page" role="tabpanel" id="tune-look" aria-labelledby="tab-look">
       ${group('color', 'Өнгө', `<div class="dots"><span class="factory"></span>${own('color')}</div>`)}
-      ${options('finish', finish)}${options('stripes', stripes)}${colours('rims', COLOURS.rims)}${options('spoiler', spoiler)}${options('height', height)}${options('tint', tint)}${colours('glow', COLOURS.glow)}
+      ${options('finish', finish)}${options('stripes', stripes)}${wheels}${colours('rims', COLOURS.rims)}${options('front', front)}${options('rear', rear)}${options('skirts', skirts)}${options('arches', arches)}${options('spoiler', spoiler)}${options('height', height)}${options('tint', tint)}${colours('glow', COLOURS.glow)}
     </div>
     <div class="page" role="tabpanel" id="tune-power" aria-labelledby="tab-power" hidden>
       ${specs}
@@ -94,7 +97,10 @@ export function createTune(garage, opener, { onColor, onTune }) {
     open, isOpen,
     update(carId, color, tune) {
       const car = CARS[carId], fx = effects(tune);
-      if (car !== build.car) $('.factory').innerHTML = car.colors.map(({ hex, name }) => dot('color', hex, name)).join('');
+      if (car !== build.car) {
+        $('.factory').innerHTML = car.colors.map(({ hex, name }) => dot('color', hex, name)).join('');
+        $('.ownwheels').innerHTML = [1, 2].map((i) => wheel(wheelDesign(carId, i), i)).join('');
+      }
       build = { car, color, tune };
       const values = { ...tune, color };
       for (const r of $$('input[type=radio]')) r.checked = r.value.toLowerCase() === String(values[r.name.slice(5)] ?? '').toLowerCase();
@@ -106,6 +112,7 @@ export function createTune(garage, opener, { onColor, onTune }) {
         c.parentNode.style.setProperty('--hex', custom ? hex : '');
         $(`#now-${key}`).textContent = custom ? OWN : key === 'color' ? paintName(car, color) : hex ? NAMES[key][hex] ?? hex : NONE[key];
       }
+      $('#now-wheels').textContent = tune.wheels ? wheelDesign(carId, tune.wheels).name : '';
       for (const key in UPGRADES) $(`#now-${key}`).textContent = tune[key] ? EFFECT[key](fx) : '';
       $('.stock').setAttribute('aria-disabled', String(isStock()));
     },

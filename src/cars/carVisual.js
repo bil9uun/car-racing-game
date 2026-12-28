@@ -210,7 +210,7 @@ export function createCarVisual(id, { color = CARS[id].colors[0].hex, detail = '
   };
   applyLights();
 
-  const eye = new Vector3(...(EYE[id] ?? [0, -1e6, 0])), tuner = createTuner(id, { template, model, shadow, wheels, own, eye, exhausts });
+  const eye = new Vector3(...(EYE[id] ?? [0, -1e6, 0])), tuner = createTuner(id, { template, detail, model, shadow, wheels, own, eye, exhausts });
 
   const visual = {
     root,

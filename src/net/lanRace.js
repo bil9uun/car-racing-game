@@ -1,5 +1,6 @@
 // The browser's side of a LAN race: drives the own car, shows the others, takes laps and positions from the server.
 import { COUNTDOWN, LOCKED, createEntry, createPresses, createRules, returnToTrack } from '../race/race.js';
+import { closeDrift } from '../race/drift.js';
 import { stepVehicle } from '../physics/vehicle.js';
 import { deltaS, setTrack, wrap } from '../track/trackData.js';
 import { REPORT_STEPS, collideWithGhosts, createGhost, pack, placeRolling, readState, unpack } from './sync.js';
@@ -69,6 +70,7 @@ export function createLanRace(start, myId, { now, send }) {
     if (newLap) { emit('lap', e, lastLap); if (lap === start.laps) emit('finalLap', e, lap); }
     if (finished) {
       e.finished = true; e.totalTime = totalTime; e.lapTime = lastLap;
+      closeDrift(e.drift);
       emit('finish', e, totalTime);
       if (e === player) race.phase = 'finished';
     }

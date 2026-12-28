@@ -3,7 +3,7 @@
 Browser-based supercar racing game built with Three.js and Vite. Race against the computer, or against people on the same Wi-Fi.
 
 - 16 cars in classes C, A, B and S, listed in `src/cars/specs.js` (sources of the figures: `SOURCES.md`).
-- Tuning: paint, stripes, rims, spoilers, ride height, glass, underglow and four kinds of upgrades (`src/cars/tuning.js`, `CONTRACT-TUNING.md`), saved per car in the browser. In solo races the rivals get the same upgrades; in LAN races everyone brings their own.
+- Tuning: paint, stripes, wheels (two designs of its own for each car, eight for all), rims, spoilers, ride height, glass, underglow and four kinds of upgrades (`src/cars/tuning.js`, `CONTRACT-TUNING.md`), saved per car in the browser. In solo races the rivals get the same upgrades; in LAN races everyone brings their own.
 - 4 maps: blossom coast, Mongolian steppe, city at night, snowy mountain pass (`src/track/trackData.js`, `src/world/themes/`).
 
 ```
@@ -36,6 +36,8 @@ A static host (`npm run preview`, or any web host) only offers the race against 
 | Pause | Esc | Start |
 
 Drift: tap the handbrake while steering into a corner above about 36 km/h and stay on the throttle. Steering into the corner widens the angle, countersteer or lifting off ends the slide.
+
+Drift score: metres along the track times the angle. Long and linked slides raise the multiplier up to ×5. Points are banked just after the slide ends, and lost with a hit, off the road or at a stop.
 
 ## Layout and checks
 

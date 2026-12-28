@@ -5,7 +5,7 @@ import './tune.css';
 import { CAR_IDS, CARS } from '../cars/specs.js';
 import { cleanTune, STOCK, tunedSpec, UPGRADES } from '../cars/tuning.js';
 import { TRACKS, trackId } from '../track/trackData.js';
-import { carName, createHud, formatTime, hudHtml } from './hud.js';
+import { carName, createHud, formatTime, hudHtml, points } from './hud.js';
 import { createLobby, lobbyHtml, savedName } from './lobby.js';
 import { createTune, levelText, paintName, tuneHtml } from './tune.js';
 
@@ -98,7 +98,7 @@ const html = `
 </section>
 
 <section class="screen results" data-screen="results">
-  <div class="slab hit"><h2></h2><p class="sub"></p>${stripes}
+  <div class="slab hit"><h2></h2><p class="sub"></p><p class="sub slid"></p>${stripes}
     <table><thead><tr><th>Байр</th><th>Жолооч</th><th>Машин</th><th class="num">Нийт хугацаа</th><th class="num">Зөрүү</th><th class="num">Шилдэг тойрог</th></tr></thead><tbody></tbody></table>
     <div class="acts"><button class="btn-main solo-only" data-emit="restart">Дахин уралдах</button><button class="solo-only" data-emit="quit">Гараж руу буцах</button><button class="btn-main lan-only" data-emit="lanLobby">Өрөө рүү буцах</button><button class="lan-only" data-emit="lanLeave">Гараж руу буцах</button></div>
   </div>
@@ -106,6 +106,7 @@ const html = `
 
 <dialog aria-labelledby="keys-title"><h2 id="keys-title">Удирдлага</h2>
   <dl class="keys">${KEYS.map(([t, ...k]) => `<div><dt>${t}</dt><dd>${k.map((x) => `<kbd>${ARROWS[x] === undefined ? x : `<span style="display:inline-block;rotate:${ARROWS[x]}deg">↑</span>`}</kbd>`).join('')}</dd></div>`).join('')}</dl>
+  <p class="tip">Дрифт: эргэлтэд гар тоормосыг товшоод газаа дарсаар байна. Мөргөвөл оноогоо алдана.</p>
   <p>Тоглоомын удирдлага холбоход шууд ажиллана. Утсан дээр дэлгэцийн товчоор жолоодно.</p>
   <details class="credits"><summary>Загвар, зургийн зохиогчид ба лиценз</summary><pre></pre></details>
   <button class="btn-main close">Ойлголоо</button>
@@ -280,6 +281,7 @@ export function createUI(root) {
     const status = (e) => (e.finished ? formatTime(e.totalTime) : e.left ? 'Гарсан' : race.over ? 'Дуусгаагүй' : 'Уралдаж байна');
     $('.results h2').textContent = me.position === 1 ? 'Түрүүллээ!' : `${me.position}-р байр`;
     $('.results .sub').textContent = `${TRACKS[trackId].name} · ${list.length} машинтай уралдаан · ${race.laps} тойрог${race.isLan && racing ? ' · бусад нь уралдаж байна' : ''}`;
+    $('.results .slid').textContent = me.drift.total ? `Дрифт оноо ${points(me.drift.total)} · шилдэг дрифт ${points(me.drift.best)}` : '';
     $('.results tbody').replaceChildren(...list.map((e) => {
       const tr = document.createElement('tr');
       tr.className = e.isPlayer ? 'me' : race.isLan && e.id == null ? 'ai' : '';

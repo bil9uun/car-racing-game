@@ -17,6 +17,9 @@ export function formatTime(t, digits = 3) {
 /** "Supra RZ (A80)" -> "Supra RZ"; the chassis code is shown with the details. */
 export const carName = (car) => car.name.replace(/\s*\(.*\)$/, '');
 
+/** 12345 -> "12 345" */
+export const points = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u2009');
+
 export const hudHtml = `
   <div class="place">
     <div><div class="label">Байр</div><div class="big"><span data-k="pos"></span><span class="of" data-k="cars"></span></div></div>
@@ -27,12 +30,14 @@ export const hudHtml = `
     <div class="now" data-k="now"></div>
     <div><span>Сүүлийн тойрог</span><b data-k="last"></b></div>
     <div><span>Шилдэг тойрог</span><b data-k="best"></b></div>
+    <div><span>Дрифт оноо</span><b data-k="total"></b></div>
   </div>
   <div class="map"><canvas></canvas><canvas></canvas></div>
   <div class="dial"><canvas></canvas><div class="speed" data-k="speed"></div><div class="unit">км/ц</div><div class="gear" data-k="gear"></div></div>
   <div class="count" aria-live="assertive"><svg viewBox="0 0 200 200"><circle class="face" cx="100" cy="100" r="99"/>
     ${COUNT_RINGS.map(([r, c]) => `<circle class="ring" cx="100" cy="100" r="${r}" stroke="${c}"/>`).join('')}</svg><b data-k="count"></b></div>
-  <div class="note" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21V9.500a5.500 5.500 0 0 0-11 0V16M2.500 11.500 7 16l4.500-4.500"/></svg><span data-k="note"></span></div>`;
+  <div class="note" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21V9.500a5.500 5.500 0 0 0-11 0V16M2.500 11.500 7 16l4.500-4.500"/></svg><span data-k="note"></span></div>
+  <div class="slide"><b class="times-x" data-k="mult"></b><div><div class="sum" data-k="chain"></div><div class="what" data-k="what"></div></div><i></i></div>`;
 
 export function createHud(el) {
   const text = {}, node = {};
@@ -48,7 +53,7 @@ export function createHud(el) {
   };
   const toggle = (n, cls, on) => { const k = cls + n.className.split(' ')[0]; if (text[k] !== on) { text[k] = on; n.classList.toggle(cls, on); } };
 
-  const rowsEl = el.querySelector('.rows'), countEl = el.querySelector('.count'), noteEl = el.querySelector('.note'), gearEl = node.gear;
+  const rowsEl = el.querySelector('.rows'), countEl = el.querySelector('.count'), noteEl = el.querySelector('.note'), slideEl = el.querySelector('.slide'), linkEl = slideEl.querySelector('i'), gearEl = node.gear;
   const rings = [...el.querySelectorAll('.ring')];
   const [trackCanvas, dotCanvas] = el.querySelectorAll('.map canvas');
   const dialCanvas = el.querySelector('.dial canvas'), dial = dialCanvas.getContext('2d'), dots = dotCanvas.getContext('2d');
@@ -136,7 +141,7 @@ export function createHud(el) {
     reset() {
       rowsEl.replaceChildren(); rows = [];
       phase = ''; lap = 0; noteLeft = goLeft = slow = 0; dirty = true;
-      toggle(countEl, 'on', false); toggle(noteEl, 'on', false);
+      toggle(countEl, 'on', false); toggle(noteEl, 'on', false); toggle(slideEl, 'on', false);
     },
     update(race, dt) {
       const me = race.player, v = me.vehicle;
@@ -172,6 +177,19 @@ export function createHud(el) {
       put('lap', String(Math.min(Math.max(me.lap, 1), race.laps))); put('laps', `/${race.laps}`);
       putSlots('now', me.lapTime > 0 ? formatTime(me.lapTime, 1) : '0:00.0');
       put('last', formatTime(me.lastLap)); put('best', formatTime(me.bestLap));
+
+      // drift: the running chain, then for a moment what became of it
+      const d = me.drift, running = d.points >= 1, over = !running && d.outcomeLeft > 0;
+      put('total', points(d.total));
+      if (running) {
+        put('mult', `×${d.multiplier}`); putSlots('chain', points(d.points));
+        put('what', d.sliding ? `Дрифт ${Math.round(d.angle * 57.3)}°` : 'Дахин гулсаж холбоорой');
+        linkEl.style.transform = `scaleX(${Math.max(0, d.link).toFixed(3)})`;
+      } else if (over) {
+        putSlots('chain', `${d.outcome === 'lost' ? '−' : '+'}${points(d.outcomePoints)}`);
+        put('what', d.outcome === 'lost' ? 'Оноогоо алдлаа' : 'Дрифт оноо нэмэгдлээ');
+      }
+      toggle(slideEl, 'on', running || over); toggle(slideEl, 'over', over); toggle(slideEl, 'lost', over && d.outcome === 'lost');
 
       // standings: order at once, gaps to the player four times a second
       for (const r of rows) {

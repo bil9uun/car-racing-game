@@ -1,9 +1,11 @@
 // The look of a tuned car: finish, stripes, rims, tint, height, spoiler, glow. Everything is driven by uniforms of programs
 // the stock cars already use, with neutral values that change nothing, so switching an option never compiles a shader.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Mesh, PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, Vector3, Vector4 } from 'three';
+import { FLARE, kitFor } from './bodykit.js';
 import { CARS } from './specs.js';
 import { spoilerFor } from './spoilers.js';
 import { cleanTune, STOCK } from './tuning.js';
+import { wheelFor } from './wheels.js';
 
 // ---- uniforms per material. `live` is set on the template material and renewed for every clone.
 const LIVE = {
@@ -170,16 +172,18 @@ function sillOf(scene) {
  * Applies tunes to one car. `own` holds its cloned materials by name; model carries the body, hubs stay on the road.
  * Returns { set(tune), recolour(hex), dispose() }.
  */
-export function createTuner(id, { template, model, shadow, wheels, own, eye, exhausts }) {
-  const spec = CARS[id], base = new Color(), meshes = { glass: [], wheel: [], body: [] }, paints = ['paint', 'paint2'].map(n => own[n]).filter(Boolean);
+export function createTuner(id, { template, detail, model, shadow, wheels, own, eye, exhausts }) {
+  const spec = CARS[id], base = new Color(), meshes = { glass: [], wheel: [], spin: [], body: [] }, paints = ['paint', 'paint2'].map(n => own[n]).filter(Boolean);
   model.traverse(o => { if (o.isMesh && o.material.name === 'glass') meshes.glass.push(o); });
-  for (const w of wheels) w.spinner.traverse(o => { if (o.isMesh && o.geometry.attributes.rim) meshes.wheel.push(o); });
+  for (const w of wheels) w.spinner.traverse(o => { if (o.isMesh && o.geometry.attributes.rim) meshes.wheel.push(o); if (o.isMesh) meshes.spin.push([o, o.geometry]); });
   model.getObjectByName('body').traverse(o => { if (o.isMesh && o.material.name !== 'glass') meshes.body.push([o, o.geometry]); });
+  const stockWheels = meshes.wheel, trim = meshes.body.find(([o]) => o.material.name === 'trim')[0].material;
   const stockMaterial = new Map([...meshes.glass, ...meshes.wheel].map(o => [o, o.material])), extra = {}; // clones of shared materials, made when first needed
   const swap = (list, on, prefix, change) => {
     for (const o of list) { const src = stockMaterial.get(o); o.material = on ? extra[prefix + src.name] ??= cloneMaterial(src) : src; if (on) change(o.material.live); }
   };
-  let tune = STOCK, glow = null, spoiler = [], lift = 0;
+  let tune = STOCK, glow = null, lift = 0, spacer = 0;
+  const added = {}; // meshes of the added parts by option
 
   const paintBody = () => {
     const { flake, pearl, ...params } = FINISH[tune.finish], chrome = tune.finish === 3;
@@ -195,11 +199,38 @@ export function createTuner(id, { template, model, shadow, wheels, own, eye, exh
       if (tune.glow) m.live.under.value.set(tune.glow).multiplyScalar(0.5); else m.live.under.value.set(0);
     }
   };
+  /** Replaces the added parts of one option. They hang next to the body meshes, so they move with the body. */
+  function hang(name, parts) {
+    for (const o of added[name] ?? []) o.removeFromParent();
+    const [paintMesh] = meshes.body.find(([o]) => o.material.name === 'paint');
+    added[name] = (parts || []).map(({ mat, geo }) => {
+      const o = new Mesh(geo, mat === 'paint' ? own.paint2 ?? own.paint : trim);
+      o.name = name; o.castShadow = o.receiveShadow = true;
+      o.position.copy(paintMesh.position); o.quaternion.copy(paintMesh.quaternion); o.scale.copy(paintMesh.scale);
+      paintMesh.parent.add(o);
+      return o;
+    });
+  }
   const APPLY = {
     stripes() {
       if (!tune.stripes) return;
       const y = SILL[id] ?? (template.sill ??= sillOf(template.scene)) + 0.05, z = spec.wheelbase / 2;
       for (const m of paints) m.live.sill.value.set(0.035 + spec.width * 0.115, y, -z + spec.wheelRadiusR + 0.09, z - spec.wheelRadiusF - 0.13);
+    },
+    wheels() {
+      for (const o of added.wheels ?? []) { o.removeFromParent(); stockMaterial.delete(o); }
+      added.wheels = [];
+      for (const { spinner } of wheels) {
+        const made = tune.wheels ? wheelFor(template, id, spinner.name.slice(6), tune.wheels, detail) : null;
+        for (const [o, geometry] of meshes.spin) if (o.name in (made?.bare ?? {})) o.geometry = made.bare[o.name]; else if (!made) o.geometry = geometry;
+        spinner.traverse(o => { if (o.isMesh && o.material.name !== 'tyre') o.visible = !made; });
+        if (!made) continue;
+        const o = new Mesh(made.geo, trim);
+        o.name = 'rim'; o.castShadow = o.receiveShadow = true;
+        spinner.add(o); stockMaterial.set(o, trim); added.wheels.push(o);
+      }
+      meshes.wheel = [...stockWheels, ...added.wheels];
+      APPLY.rims();
     },
     rims() {
       const c = new Color(tune.rims ?? 0), light = luminance(c);
@@ -215,16 +246,17 @@ export function createTuner(id, { template, model, shadow, wheels, own, eye, exh
       for (const e of exhausts) e.y += d;
     },
     spoiler() {
-      for (const o of spoiler) o.removeFromParent();
-      spoiler = [];
-      const made = tune.spoiler ? spoilerFor(template, id, tune.spoiler) : null, [paintMesh] = meshes.body.find(([o]) => o.material.name === 'paint');
+      const made = tune.spoiler ? spoilerFor(template, id, tune.spoiler) : null;
       for (const [o, geometry] of meshes.body) o.geometry = made?.bare[o.name] ?? geometry;
-      for (const { mat, geo } of made?.parts ?? []) {
-        const o = new Mesh(geo, mat === 'paint' ? own.paint2 ?? own.paint : meshes.body.find(([b]) => b.material.name === 'trim')[0].material);
-        o.name = 'spoiler'; o.castShadow = o.receiveShadow = true;
-        o.position.copy(paintMesh.position); o.quaternion.copy(paintMesh.quaternion); o.scale.copy(paintMesh.scale);
-        paintMesh.parent.add(o); spoiler.push(o);
-      }
+      hang('spoiler', made?.parts);
+    },
+    front() { hang('front', tune.front && kitFor(template, id, 'front', tune.front)); },
+    skirts() { hang('skirts', tune.skirts && kitFor(template, id, 'skirts', tune.skirts)); },
+    rear() { hang('rear', tune.rear && kitFor(template, id, 'rear', tune.rear)); },
+    arches() {
+      hang('arches', tune.arches && kitFor(template, id, 'arches', tune.arches));
+      const d = FLARE[tune.arches] * 0.8 - spacer; spacer += d;
+      for (const w of wheels) w.hub.position.x += Math.sign(w.hub.position.x) * d; // the tyres fill the wider arches
     },
     glow() {
       if (tune.glow) { if (!glow) shadow.add(glow = makeGlow(spec)); const c = glow.material.uniforms.color.value.set(tune.glow); c.multiplyScalar(0.42 / (0.55 + 0.6 * luminance(c))); }

@@ -132,6 +132,7 @@ function removeGarageCar() {
 }
 function showTurntable(nextMode) {
   clearRace();
+  hand.lift = 0;
   mode = nextMode;
   input.setActive(false);
   setGarageCar();
@@ -144,20 +145,44 @@ function enterGarage() {
   showTurntable('garage');
   ui.showGarage({ ...settings });
 }
+// Dragging beside the panels turns the car; up and down moves the camera. The slow turning comes back a while after the hand is off.
+const hand = { id: null, x: 0, y: 0, speed: 0, rest: 0, lift: 0 };
+canvas.style.touchAction = 'none';
+canvas.addEventListener('pointerdown', (e) => {
+  if ((mode !== 'garage' && mode !== 'lobby') || hand.id !== null || e.button) return;
+  Object.assign(hand, { id: e.pointerId, x: e.clientX, y: e.clientY, speed: 0 });
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== hand.id) return;
+  const turn = (e.clientX - hand.x) * 0.008;
+  garage.turntable.rotation.y += turn;
+  hand.lift = Math.min(2.6, Math.max(-0.9, hand.lift + (e.clientY - hand.y) * 0.008));
+  hand.speed = hand.speed * 0.6 + turn * 60 * 0.4; // rad/s
+  hand.x = e.clientX; hand.y = e.clientY; hand.moved = performance.now();
+});
+canvas.addEventListener('lostpointercapture', (e) => {
+  if (e.pointerId !== hand.id) return;
+  hand.id = null; hand.rest = 4;
+  if (performance.now() - hand.moved > 80) hand.speed = 0; // held still before letting go
+});
 const target = new Vector3(0, 0.55, 0);
 let garageShift = 0; // share of the screen width
 const panelBelow = matchMedia('(max-aspect-ratio: 3/2), (max-height: 520px)'); // same as in ui/tune.css
 function updateGarage(dt) {
-  garageTime += dt;
+  canvas.style.cursor = hand.id === null ? 'grab' : 'grabbing';
+  if (hand.id === null) {
+    garage.turntable.rotation.y += hand.speed * dt; hand.speed *= Math.exp(-3 * dt);
+    if ((hand.rest -= dt) <= 0) { garageTime += dt; garage.update(dt); }
+  }
   const portrait = innerWidth / innerHeight < 1.2;
   const angle = 0.75 + Math.sin(garageTime * 0.12) * 0.35, r = portrait ? 12 : 8.6;
-  garageCamera.position.set(Math.sin(angle) * r, 1.45, Math.cos(angle) * r);
+  garageCamera.position.set(Math.sin(angle) * r, 1.45 + hand.lift, Math.cos(angle) * r);
   garageCamera.lookAt(target);
   // The tuning panel covers the right side of wide screens: slide the car into the free part.
   const wanted = document.querySelector('.garage.tuning') && !panelBelow.matches ? 0.08 : 0;
   garageShift += (wanted - garageShift) * (1 - Math.exp(-6 * dt));
   if (garageShift > 0.001) garageCamera.setViewOffset(innerWidth, innerHeight, garageShift * innerWidth, 0, innerWidth, innerHeight); else garageCamera.clearViewOffset();
-  garage.update(dt);
 }
 
 // ---------- race ----------
@@ -208,6 +233,7 @@ async function startRace(trackId, playerCar, carIds, build) {
   pipeline.setView(scene, camera);
   pipeline.setLook(world);
   mode = 'race';
+  canvas.style.cursor = '';
   input.setActive(true);
   audio.setPaused(false);
   ui.showRace();

@@ -2,12 +2,13 @@
 <style>html,body{margin:0;height:100%;overflow:hidden}#game{position:fixed;inset:0;width:100%;height:100%}</style>
 <canvas id="game"></canvas><div id="ui"></div>
 <script type="module">
-// Stand-in scene and fake race. ?screen=loading|garage|help|count|go|race|final|wrong|pause|results&bg=dark&car=veyron&track=city&bg=snow&busy=1&p=0.6&live
+// Stand-in scene and fake race. ?screen=loading|garage|help|count|go|race|drift|driftbanked|driftlost|final|wrong|pause|results&bg=dark&car=veyron&track=city&bg=snow&busy=1&p=0.6&live
 // Tuning: ?screen=tune&tab=power&own (own colours)&stock
 // LAN: ?screen=lobby&as=host|guest&n=1..6&state=wait|ready|race&urls=2&error, lanrace, lanpause, lanresults&over
 import { createUI } from '/src/ui/ui.js';
 import { CARS, CAR_IDS } from '/src/cars/specs.js';
 import { cleanTune } from '/src/cars/tuning.js';
+import { newDrift } from '/src/race/drift.js';
 import { LENGTH, sample, setTrack, TRACKS } from '/src/track/trackData.js';
 const q = new URLSearchParams(location.search), screen = q.get('screen') || 'garage', dark = q.get('bg') === 'dark', snow = q.get('bg') === 'snow', track = q.get('track') || 'sakura', carId = q.get('car') || 'gtr'; setTrack(track);
 const cv = document.getElementById('game'), g = cv.getContext('2d'), outdoors = !['garage', 'tune', 'help', 'loading', 'lobby', 'connect'].includes(screen);
@@ -34,7 +35,7 @@ ui.on('selectCar', (id) => { log.push(['selectCar', id]); picked = id; ui.setBui
 const names = ['Та', 'Батбаяр', 'Мөнхтүвшин', 'Энхжаргал', 'Өлзийсайхан', 'Ганзориг'], ids = [carId, ...CAR_IDS, 'supra'];
 const place = (e, s, lat = 0) => { const p = sample(s); Object.assign(e.vehicle, { s: ((s % LENGTH) + LENGTH) % LENGTH, x: p.x + p.nx * lat, z: p.z + p.nz * lat }); };
 const race = window.race = { phase: 'racing', countdown: 0, time: 100, laps: 3, events: [], entries: names.map((name, i) => ({ name, isPlayer: !i, color: CARS[ids[i]].colors[i % CARS[ids[i]].colors.length].hex, lap: 2, position: [3, 1, 2, 4, 5, 6][i], lapTime: 83.42, lastLap: 118.204, bestLap: 116.871, totalTime: 354.112 + [3, 1, 2, 4, 5, 6][i] * 1.734, finished: i < 4, wrongWay: false, vehicle: { id: ids[i], spec: CARS[ids[i]], speed: 79.7, rpm: CARS[ids[i]].redlineRpm * .84, gear: 5, x: 0, z: 0, s: 0 } })) };
-race.player = race.entries[0]; race.entries.forEach((e) => { place(e, 2100 - e.position * 48, 2); e.progress = LENGTH + e.vehicle.s; });
+race.player = race.entries[0]; race.player.drift = newDrift(); race.entries.forEach((e) => { place(e, 2100 - e.position * 48, 2); e.progress = LENGTH + e.vehicle.s; });
 const me = race.player, tick = (dt = .016) => ui.updateRace(race, dt);
 // fake LAN data: longest names first
 const people = ['Мөнхтүвшинжаргал', 'Ану', 'Цэрэндондовдорж', 'Тэмүүлэн', 'ШШШШШШШШШШШШШШШШ', 'Bat <b>x</b>'];
@@ -57,6 +58,8 @@ else {
     if (screen === 'go') { race.phase = 'racing'; tick(); }
     if (screen === 'final') { me.lap = 3; tick(); }
     if (screen === 'wrong') { me.wrongWay = true; me.vehicle.gear = -1; me.vehicle.rpm = me.vehicle.spec.redlineRpm; tick(); }
+    if (screen.startsWith('drift')) { Object.assign(me.drift, { total: 12480, best: 4210 }, screen === 'drift' ? { points: 1874, multiplier: 3, sliding: true, angle: .55, link: 1 } : { outcome: screen.slice(5), outcomePoints: 5622, outcomeLeft: 1 }); tick(); }
+    if (screen === 'results') Object.assign(me.drift, { total: 12480, best: 4210 });
     if (screen === 'pause') ui.showPause(true); if (screen === 'lanpause') ui.showPause(true, { lan: true });
     if (screen === 'results' || screen === 'lanresults') ui.showResults(race);
     if (q.has('live')) { let t = 0; const f = () => { t += 1 / 60; me.lapTime += 1 / 60; me.vehicle.speed = 60 + 25 * Math.sin(t); me.vehicle.rpm = 4500 + 2400 * Math.sin(t * 3); race.entries.forEach((e) => place(e, 2100 - e.position * 48 + t * 60)); tick(1 / 60); requestAnimationFrame(f); }; f(); }

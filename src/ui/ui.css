@@ -145,6 +145,18 @@ html { font-size: clamp(12px, min(100vw / 120, 100vh / 67.5), 32px); }
 .dial .gear { position: absolute; left: 50%; bottom: 7%; width: 3.6rem; margin-left: -1.8rem; height: 3.6rem; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font: italic 900 2.3rem/1 var(--display); }
 .dial .gear.hot { background: var(--azalea); }
 
+/* Drift: the running chain. The bar is the time left to link the next slide. */
+.slide { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); display: none; align-items: center; gap: 1.2rem; min-width: 19rem; padding: .7rem 2.4rem 1rem .8rem; border-radius: 2.8rem; background: var(--paper); overflow: hidden; white-space: nowrap; box-shadow: 0 0 0 .1rem rgb(29 36 86 / .14), 0 .2rem 1rem rgb(29 36 86 / .16); }
+.slide.on { display: flex; }
+.slide .times-x { flex: none; display: grid; place-items: center; width: 4.2rem; height: 4.2rem; border-radius: 50%; background: var(--yellow); font: italic 900 2.1rem/1 var(--display); }
+.slide .sum { font: italic 900 2.9rem/1.05 var(--display); letter-spacing: -.02em; }
+.slide .what { font-size: max(1rem, 12px); font-weight: 600; color: var(--ink-2); }
+.slide > i { position: absolute; left: 0; right: 0; bottom: 0; height: .4rem; background: var(--azalea); transform-origin: left; }
+.slide.over { background: var(--yellow); padding-left: 2.4rem; } .slide.over .what { color: inherit; }
+.slide.lost { background: var(--azalea); color: #fff; }
+.slide.over .times-x, .slide.over > i { display: none; }
+.note.on ~ .slide, .count.on ~ .slide { display: none; }
+
 .digit { display: inline-block; width: .72em; text-align: center; }
 .count { position: absolute; left: 50%; top: 13%; width: 17rem; height: 17rem; margin-left: -8.5rem; display: none; }
 .count.on { display: block; }
@@ -178,6 +190,7 @@ html { font-size: clamp(12px, min(100vw / 120, 100vh / 67.5), 32px); }
 .vol input { grid-column: 1 / -1; width: 100%; height: 2rem; margin: 0; accent-color: var(--ink); cursor: pointer; }
 .results .slab { width: 60rem; max-width: 100%; }
 .results .sub { font-size: 1.2rem; font-weight: 500; color: var(--ink-2); margin-top: .9rem; }
+.results .slid { margin-top: .2rem; color: var(--ink); } .results .slid:empty { display: none; }
 .results .stripes { margin-block: 1.6rem 1.4rem; }
 .results table { border-collapse: separate; border-spacing: 0 .3rem; width: 100%; }
 .results th { text-align: left; font-size: max(.875rem, 12px); font-weight: 600; color: var(--ink-2); padding: 0 1rem .2rem; }
@@ -247,7 +260,7 @@ kbd { font: 600 .95rem/1 'Golos Text'; background: var(--mist); border-radius: .
   .dial { top: .6rem; bottom: auto; right: 50%; margin-right: -5.5rem; width: 11rem; height: 11rem; }
   .dial .speed { font-size: 2.25rem; top: 37%; } .dial .unit { font-size: max(.875rem, 12px); top: 60%; }
   .dial .gear { width: 2.2rem; height: 2.2rem; margin-left: -1.1rem; font-size: 1.4rem; bottom: 4%; }
-  .count, .note { top: 12.4rem; } .count { width: 8rem; height: 8rem; margin-left: -4rem; } .count b { font-size: 3.2rem; } .count.go b { font-size: 1.7rem; }
+  .count, .note, .slide { top: 12.4rem; } .slide { min-width: 15rem; padding-block: .4rem .7rem; } .slide .times-x { width: 3rem; height: 3rem; font-size: 1.5rem; } .slide .sum { font-size: 1.9rem; } .count { width: 8rem; height: 8rem; margin-left: -4rem; } .count b { font-size: 3.2rem; } .count.go b { font-size: 1.7rem; }
   .note { font-size: 1.6rem; padding: .6rem 1.6rem .7rem; } .note svg { width: 1.7rem; height: 1.7rem; }
 
   .slab { padding-block: 1rem; border-radius: 0 3rem 3rem 0; }
@@ -259,6 +272,7 @@ kbd { font: 600 .95rem/1 'Golos Text'; background: var(--mist); border-radius: .
   .results .stripes { margin-block: .6rem .4rem; }
   .results td { height: 2.05rem; } .results td:first-child { font-size: 1.2rem; } .results table { border-spacing: 0 .15rem; }
   .results .acts { margin-top: .6rem; } .results .acts button:not(.btn-main) { min-height: 3.2rem; }
+  #ui dialog .tip { display: none; }
   #ui dialog { padding: 1.4rem 2rem; } #ui dialog h2 { margin-bottom: .6rem; } .keys > div { min-height: 2.5rem; } #ui dialog p { margin: .6rem 0 .8rem; }
 }
 @media (max-height: 520px) and (max-width: 740px) {

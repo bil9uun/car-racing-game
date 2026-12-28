@@ -13,10 +13,10 @@ const WINGS = {
   gt3rs: { box: [[-0.89, 0.85, -2.26], [0.89, 1.4, -1.62]], top: 1.08 },
 };
 const ROOF = ['lc200', 'lc300']; // the edge is the roof, not a boot: everything is lower
-const CARBON = [0.014, 0.16, 0], STEEL = [0.025, 0.5, 0.6]; // grey, roughness, metalness of the trim material
+export const CARBON = [0.014, 0.16, 0], STEEL = [0.025, 0.5, 0.6]; // grey, roughness, metalness of the trim material
 
 /** Body meshes with their matrix to car space, and the same geometry without the factory wing. Cached on the template. */
-function bodyOf(template, id) {
+export function bodyOf(template, id) {
   if (template.body) return template.body;
   const { scene } = template, body = [];
   scene.updateMatrixWorld(true);
@@ -102,7 +102,7 @@ function measureTail(body, id) {
 }
 
 // ---- lofted shapes: rings of [x, y, z] with the same number of points, closed around, capped at both ends
-function loft(out, rings, finish) {
+export function loft(out, rings, finish) {
   const from = out.pos.length, push = (...p) => { for (const q of p) out.pos.push(...q); for (let i = 0; i < 3; i++) out.finish.push(finish); }, n = rings[0].length;
   for (let r = 1; r < rings.length; r++) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, [a, b, c, d] = [rings[r - 1][i], rings[r - 1][j], rings[r][j], rings[r][i]];
@@ -128,8 +128,8 @@ const FOIL = (() => {
   low.push([0, -0.006]);
   return [...up, ...low];
 })();
-const spread = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n * 2 - 1));
-const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+export const spread = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n * 2 - 1));
+export const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 const BUILD = {
   1(out, tail, roof) { // low lip that grows out of the panel
@@ -171,12 +171,8 @@ const BUILD = {
   },
 };
 
-/** { parts: [{ mat: 'paint' | 'trim', geo }], bare: { meshName: geometry } }. Geometry is in the space of the body meshes; shared by all cars of the model. */
-export function spoilerFor(template, id, kind) {
-  const cache = (template.spoilers ??= {});
-  if (cache[kind]) return cache[kind];
-  const body = bodyOf(template, id), tail = (template.tail ??= measureTail(body, id)), out = { pos: [], finish: [] };
-  BUILD[kind](out, tail, ROOF.includes(id), id);
+/** Lofted shapes as [{ mat: 'paint' | 'trim', geo }], ready to hang next to the body meshes. */
+export function partsOf(out, body) {
   const paint = body.find(b => b.mat === 'paint'), inverse = paint.m.clone().invert(), parts = [];
   for (const mat of ['paint', 'trim']) {
     const pick = out.finish.map((f, i) => i).filter(i => (out.finish[i] === 'paint') === (mat === 'paint'));
@@ -192,5 +188,15 @@ export function spoilerFor(template, id, kind) {
     geo.applyMatrix4(inverse);
     parts.push({ mat, geo });
   }
+  return parts;
+}
+
+/** { parts: [{ mat: 'paint' | 'trim', geo }], bare: { meshName: geometry } }. Geometry is in the space of the body meshes; shared by all cars of the model. */
+export function spoilerFor(template, id, kind) {
+  const cache = (template.spoilers ??= {});
+  if (cache[kind]) return cache[kind];
+  const body = bodyOf(template, id), tail = (template.tail ??= measureTail(body, id)), out = { pos: [], finish: [] };
+  BUILD[kind](out, tail, ROOF.includes(id), id);
+  const parts = partsOf(out, body);
   return (cache[kind] = { parts, bare: Object.fromEntries(body.filter(b => b.bare !== b.geo).map(b => [b.name, b.bare])) });
 }

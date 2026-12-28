@@ -14,7 +14,7 @@ const open = async (w, h, url) => {
 };
 if (mode !== 'events' && mode !== 'tune-events') {
   mkdirSync('shots/ui', { recursive: true });
-  const screens = ['loading', 'garage', 'garage&bg=dark&car=aventador&track=city', 'garage&car=r34&track=pass&busy=1', 'garage&car=crown&track=steppe', 'help', 'count', 'go', 'race&car=veyron', 'race&bg=dark&track=city', 'race&bg=snow&track=pass', 'final', 'wrong', 'pause', 'results'];
+  const screens = ['loading', 'garage', 'garage&bg=dark&car=aventador&track=city', 'garage&car=r34&track=pass&busy=1', 'garage&car=crown&track=steppe', 'help', 'count', 'go', 'race&car=veyron', 'race&bg=dark&track=city', 'race&bg=snow&track=pass', 'drift', 'driftbanked&bg=snow', 'driftlost', 'final', 'wrong', 'pause', 'results'];
   const lan = ['garage', 'connect', 'connect&error=1', 'lobby&n=1&urls=2', 'lobby&n=4', 'lobby&n=6&state=ready&urls=2', 'lobby&as=guest&n=6&noai=1', 'lobby&as=guest&n=3&state=ready&bg=dark&track=steppe', 'lobby&as=guest&n=5&state=race', 'lobby&n=3&error=1', 'lanrace&bg=snow&track=steppe', 'lanpause', 'lanresults', 'lanresults&over=1'];
   if (mode === 'lan') screens.splice(0, 99, ...lan);
   const tune = ['garage&car=lc300', 'garage&car=r34', 'garage&car=laferrari', 'tune', 'tune&tab=power', 'tune&own=1&car=lc300', 'tune&stock=1&tab=power&car=r34', 'lobby&n=6&car=lc300&urls=2', 'lobby&as=guest&n=6&car=r34'];
@@ -33,7 +33,7 @@ if (mode !== 'events' && mode !== 'tune-events') {
           if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && !/ШШ/.test(e.textContent)) out.push('text wider than box: ' + name(e));
         }
         const over = (sel) => { const els = [...document.querySelectorAll(sel)].filter(seen).map((e) => [e, e.getBoundingClientRect()]); els.forEach(([a, x], i) => els.slice(i + 1).forEach(([c, y]) => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) out.push('overlap: ' + name(a) + ' / ' + name(c)); })); };
-        if (!document.querySelector('.pause.on')) over('.place,.rows,.times,.map,.dial,.count.on,.note.on'); over('.title,.tools,.cars,.board,.garage .maps,.lobby .maps,.seats,.alert'); over('.title,.tools,.seats,.board,.alert,.lobby .cars > *');  over('.board > *,.garage .cars > *'); over('.garage .lan,.garage .cars > *,.garage .maps,.busy'); over('.garage .lan,.garage .cars > *,.garage .maps,.alert'); over('.slab > *'); over('.title,.tune .tabs,.tune .shut,.tune .sheet,.garage .deck'); over('.tune .part,.tune .stock'); over('.tune .tile,.tune .dot');
+        if (!document.querySelector('.pause.on')) over('.place,.rows,.times,.map,.dial,.count.on,.note.on,.slide.on'); over('.title,.tools,.cars,.board,.garage .maps,.lobby .maps,.seats,.alert'); over('.title,.tools,.seats,.board,.alert,.lobby .cars > *');  over('.board > *,.garage .cars > *'); over('.garage .lan,.garage .cars > *,.garage .maps,.busy'); over('.garage .lan,.garage .cars > *,.garage .maps,.alert'); over('.slab > *'); over('.title,.tune .tabs,.tune .shut,.tune .sheet,.garage .deck'); over('.tune .part,.tune .stock'); over('.tune .tile,.tune .dot');
         for (const e of document.querySelectorAll('.tune .tile span, .tune .now')) if (seen(e) && (e.scrollWidth > e.clientWidth + 1 && e.clientWidth || e.getBoundingClientRect().width > e.parentNode.clientWidth)) out.push('tuning text wider than box: ' + e.textContent);
         const sheet = document.querySelector('.tune .sheet'); if (seen(sheet) && innerHeight > 520 && sheet.scrollHeight > sheet.clientHeight) out.push('note: panel scrolls by ' + (sheet.scrollHeight - sheet.clientHeight));
         return out;
@@ -47,7 +47,7 @@ if (mode !== 'events' && mode !== 'tune-events') {
   // ---------- tuning ----------
   const t0 = await open(1280, 720, 'garage'), take = () => t0.evaluate('log.splice(0)'), panel = () => t0.isVisible('.tune'), eq = (a, z) => JSON.stringify(a) === JSON.stringify(z);
   const focus = () => t0.evaluate("document.activeElement.id || document.activeElement.className"), val = (i) => t0.locator('.tune .val').nth(i).innerText().then((x) => x.replace(/\s+/g, ' ').trim());
-  const stock = { finish: 0, stripes: 0, spoiler: 0, height: 0, tint: 0, engine: 0, tyres: 0, weight: 0, gearbox: 0, rims: null, glow: null };
+  const stock = { finish: 0, stripes: 0, spoiler: 0, wheels: 0, front: 0, skirts: 0, rear: 0, arches: 0, height: 0, tint: 0, engine: 0, tyres: 0, weight: 0, gearbox: 0, rims: null, glow: null };
   const pick = async (sel) => { await t0.locator(sel).click({ force: true }); return take(); };
   check('panel closed at first, its controls out of reach', !await panel());
   await t0.focus('.mod'); await t0.keyboard.press('Enter'); check('opens from the keyboard, focus on the tab', await panel() && await focus() === 'tab-look', await focus());
@@ -56,6 +56,7 @@ if (mode !== 'events' && mode !== 'tune-events') {
   got = await pick('[name=tune-finish][value="1"]'); check('one tune event, complete', eq(got, [['tune', { ...stock, finish: 1 }]]), got);
   got = await pick('[name=tune-rims][value="#b98a3e"]'); check('rims colour', eq(got, [['tune', { ...stock, finish: 1, rims: '#b98a3e' }]]), got);
   got = await pick('[name=tune-rims][value=""]'); check('rims back to none is null', eq(got, [['tune', { ...stock, finish: 1 }]]), got);
+  got = await pick('[name=tune-wheels][value="4"]'); check('wheels', eq(got, [['tune', { ...stock, finish: 1, wheels: 4 }]]), got); await pick('[name=tune-wheels][value="0"]');
   await t0.fill('[data-own=glow]', '#123456'); got = await take(); check('own glow colour', eq(got, [['tune', { ...stock, finish: 1, glow: '#123456' }]]), got);
   await t0.fill('[data-own=color]', '#2e8b7a'); got = await take(); check('own body colour is selectColor', eq(got, [['selectColor', '#2e8b7a']]), got);
   check('own colour is named', await t0.textContent('#now-color') === 'Өөрийн өнгө');

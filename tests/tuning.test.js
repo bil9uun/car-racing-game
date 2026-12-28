@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAR_IDS, CARS } from '../src/cars/specs.js';
-import { STOCK, UPGRADES, cleanTune, tunedSpec, upgradesOf } from '../src/cars/tuning.js';
+import { LOOKS, STOCK, UPGRADES, cleanTune, tunedSpec, upgradesOf } from '../src/cars/tuning.js';
+import { COMMON, OWN, wheelDesign } from '../src/cars/wheelDesigns.js';
 import { createRace } from '../src/race/race.js';
 import { createVehicle } from '../src/physics/vehicle.js';
 import { flat, keys, lap, run, rolling } from './physics-helpers.js';
@@ -14,6 +15,15 @@ test('only known values survive', () => {
   for (const bad of [null, 5, 'x', [], { engine: 9 }, { engine: -1 }, { engine: '1' }, { engine: 1.5 }, { rims: 'red' }, { rims: '#12345' }, { glow: 7 }, JSON.parse('{"__proto__":{"engine":3}}')]) assert.deepEqual(cleanTune(bad), STOCK);
   assert.deepEqual(cleanTune({ engine: 2, rims: '#ABCDEF', extra: 1 }), { ...STOCK, engine: 2, rims: '#abcdef' });
   assert.deepEqual(upgradesOf({ engine: 2, spoiler: 3, glow: '#ffffff' }), { ...STOCK, engine: 2 });
+});
+
+test('every car has two wheel designs of its own and all the common ones', () => {
+  assert.deepEqual(Object.keys(OWN).sort(), [...CAR_IDS].sort());
+  const all = [...Object.values(OWN).flat(), ...COMMON];
+  assert.equal(new Set(all.map((d) => d.name)).size, all.length);
+  assert.equal(new Set(all.map(({ name, ...d }) => JSON.stringify(d))).size, all.length);
+  for (const id of CAR_IDS) { assert.equal(wheelDesign(id, 0), null); for (let i = 1; i < LOOKS.wheels.options.length; i++) assert.ok(wheelDesign(id, i)); }
+  assert.equal(cleanTune({ wheels: LOOKS.wheels.options.length }).wheels, 0);
 });
 
 test('a stock car is untouched and upgrades never slow a car down', () => {

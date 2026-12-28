@@ -1,12 +1,18 @@
 // Tuning: what a player can change on a car, and what it does to the figures. No three.js, no DOM; the server uses it too.
 // A tune is a flat object: option numbers for the parts, a hex colour or null (as built) for rims and glow. The body colour is separate.
 import { CARS } from './specs.js';
+import { COMMON } from './wheelDesigns.js';
 
 /** Option names by number; 0 is always the car as built. */
 export const LOOKS = {
   finish: { name: 'Будгийн төрөл', options: ['Үйлдвэрийн', 'Матт', 'Сувдан', 'Хром'] },
   stripes: { name: 'Судал', options: ['Байхгүй', 'Хос судал', 'Хажуугийн'] },
   spoiler: { name: 'Спойлер', options: ['Үйлдвэрийн', 'Намхан', 'Спорт', 'GT'] },
+  wheels: { name: 'Обуд', options: ['Үйлдвэрийн', 'Өөрийн 1', 'Өөрийн 2', ...COMMON.map((d) => d.name)] }, // see wheelDesign()
+  front: { name: 'Урд гупер', options: ['Үйлдвэрийн', 'Спорт', 'Уралдааны'] },
+  skirts: { name: 'Хажуугийн босго', options: ['Үйлдвэрийн', 'Спорт', 'Уралдааны'] },
+  rear: { name: 'Арын гупер', options: ['Үйлдвэрийн', 'Спорт', 'Уралдааны'] },
+  arches: { name: 'Дугуйн хүрээ', options: ['Үйлдвэрийн', 'Өргөн', 'Өргөн, хар'] },
   height: { name: 'Өндөр', options: ['Үйлдвэрийн', 'Нам', 'Маш нам', 'Өндөр'] },
   tint: { name: 'Шилний тон', options: ['Үйлдвэрийн', 'Бараан', 'Хар'] },
 };

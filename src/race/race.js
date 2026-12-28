@@ -5,6 +5,7 @@ import { createVehicle, stepVehicle, resetVehicle } from '../physics/vehicle.js'
 import { resolveCarCollisions } from '../physics/collisions.js';
 import { LENGTH, deltaS, gridSlot, sample, setTrack } from '../track/trackData.js';
 import { createDriver, rivals } from './ai.js';
+import { closeDrift, newDrift, updateDrift } from './drift.js';
 
 const NAMES = ['Тэмүүлэн', 'Бат-Эрдэнэ', 'Ганзориг', 'Номин', 'Мөнхбат', 'Анужин', 'Энхжин', 'Дөлгөөн', 'Сүхбат', 'Золбоо'];
 export const COUNTDOWN = 3;
@@ -24,7 +25,7 @@ export function createEntry(carId, slot, extra) {
   return {
     vehicle, lap: 1, position: slot + 1, lapTime: 0, lastLap: null, bestLap: null, totalTime: 0, finished: false, wrongWay: false,
     progress: deltaS(0, s), // metres since the start line, unwrapped; negative on the grid
-    prevS: s, lapStart: 0, wrongTimer: 0, hitTimer: 0, wasShifting: false, ...extra,
+    prevS: s, lapStart: 0, wrongTimer: 0, hitTimer: 0, wasShifting: false, drift: newDrift(), ...extra, // drift: scored for the player only
   };
 }
 
@@ -71,13 +72,14 @@ export function createRules({ entries, laps }) {
     else if (left < before) emit('count', null, left);
   }
 
-  /** Hit and gear change events. */
+  /** Hit and gear change events, and the drift score of the player. */
   function notice(e, dt) {
     const v = e.vehicle;
     e.hitTimer -= dt;
     if (v.impact > 1 && e.hitTimer <= 0) { emit('hit', e, v.impact); e.hitTimer = .25; }
     if (v.shifting && !e.wasShifting) emit('shift', e, v.gear);
     e.wasShifting = v.shifting;
+    if (e.isPlayer && race.phase === 'racing' && !e.finished) updateDrift(e.drift, v, dt);
   }
 
   /** Advances e to track position s, reached at race time `now` after `dt` seconds. A jump forward beyond `reach` metres costs a lap. */
@@ -97,6 +99,7 @@ export function createRules({ entries, laps }) {
       e.bestLap = Math.min(e.bestLap ?? Infinity, e.lastLap);
       if (e.lap === laps) {
         e.finished = true; e.totalTime = t; e.lapTime = e.lastLap;
+        closeDrift(e.drift);
         emit('finish', e, t);
       } else {
         e.lap++; e.lapTime = now - t;

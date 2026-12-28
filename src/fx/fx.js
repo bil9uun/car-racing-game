@@ -1,6 +1,7 @@
 // Tyre smoke and grass dust, skid marks, clods, sparks and cherry petals. 5 draw calls, everything pooled.
 import { Group } from 'three';
 import { CARS } from '../cars/specs.js';
+import { frontDamage } from '../physics/damage.js';
 import { BARRIER_OFFSET, sample, trackId } from '../track/trackData.js';
 import { createPool } from './particles.js';
 import { createSkids } from './skids.js';
@@ -36,7 +37,7 @@ export function createFx(scene) {
   let time = 0, sun = null;
 
   const makeWheel = () => ({ x: 0, z: 0, smoke: 0, dust: 0, mark: false, a: {}, b: {} });
-  const makeCar = () => ({ live: false, x: 0, z: 0, petals: 0, cooldown: 0, wheels: [0, 1, 2, 3].map(makeWheel) });
+  const makeCar = () => ({ live: false, x: 0, z: 0, petals: 0, steam: 0, cooldown: 0, wheels: [0, 1, 2, 3].map(makeWheel) });
 
   const findSun = (o) => { if (!sun && o.isDirectionalLight) sun = o; };
   function light() {
@@ -73,6 +74,29 @@ export function createFx(scene) {
         x + rand(-0.2, 0.2), v.y + rand(0.25, 0.7), z + rand(-0.2, 0.2), ground,
         v.vx * along + nx * out + nz * spread, rand(0.2, 4.5), v.vz * along + nz * out - nx * spread,
         time - Math.random() * 0.03, rand(0.25, 0.9), rand(0.012, 0.028), 0, 14 * heat, 6 * heat, 1.6 * heat, 1);
+    }
+    if (strength > 5) for (let i = 0; i < Math.min(40, strength * 2); i++) { // broken plastic and glass
+      const out = rand(0.5, 4), along = rand(0.2, 0.8), spread = rand(-3, 3), shade = Math.random() < 0.3 ? 0.7 : 0.03;
+      clods.spawn(
+        x + rand(-0.4, 0.4), v.y + rand(0.3, 0.8), z + rand(-0.4, 0.4), ground,
+        v.vx * along + nx * out + nz * spread, rand(1, 4.5), v.vz * along + nz * out - nx * spread,
+        time, rand(0.6, 1.4), rand(0.03, 0.1), 0, shade, shade, shade, 1);
+    }
+  }
+
+  /** Smoke from under the bonnet of a car with a crushed front. */
+  function engineSmoke(car, v, spec, dt, density) {
+    const power = v.damage ? clamp01((frontDamage(v.damage) - 0.45) / 0.55) : 0;
+    if (!power) return;
+    car.steam += dt * (10 + 22 * power) * density;
+    const n = Math.floor(car.steam), sin = Math.sin(v.heading), cos = Math.cos(v.heading);
+    car.steam -= n;
+    for (let i = 0; i < n; i++) {
+      const ahead = spec.length * 0.5 - rand(0.5, 1), side = rand(-0.5, 0.5), grey = rand(0.16, 0.5) * (1.3 - power);
+      smoke.spawn(
+        v.x + sin * ahead + cos * side, v.y + rand(0.75, 0.95), v.z + cos * ahead - sin * side, v.y,
+        v.vx * 0.55 + rand(-0.4, 0.4), rand(0.9, 2), v.vz * 0.55 + rand(-0.4, 0.4),
+        time - Math.random() * dt, rand(1, 2.2), rand(0.25, 0.45), rand(1.3, 2.4), grey, grey, grey, (0.16 + 0.2 * power) * rand(0.7, 1.1));
     }
   }
 
@@ -207,6 +231,7 @@ export function createFx(scene) {
         const density = dist < 40 ? 1 : Math.max(0.25, 40 / dist);
         for (let k = 0; k < 4; k++) wheelFx(car, v, spec, k, dt, density);
         wake(car, v, spec, dt, density);
+        engineSmoke(car, v, spec, dt, density);
 
         car.cooldown -= dt;
         const impact = v.impact || 0;

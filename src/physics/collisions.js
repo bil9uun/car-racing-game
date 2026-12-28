@@ -1,5 +1,6 @@
 // Car-to-car contact: oriented boxes in the ground plane, impulse with light restitution and friction.
 import { applyImpulse, containVehicle, corners, locate, pointResponse } from './vehicle.js';
+import { hurt } from './damage.js';
 
 const RESTITUTION = 0.2, FRICTION = 0.25;
 
@@ -43,6 +44,7 @@ export function resolveCarCollisions(vehicles, track) {
       applyImpulse(a, -jx, -jz, px, pz);
       applyImpulse(b, jx, jz, px, pz);
       a.impact = Math.max(a.impact, closing); b.impact = Math.max(b.impact, closing);
+      hurt(a, px, pz, jn / a.spec.mass); hurt(b, px, pz, jn / b.spec.mass);
     }
     const share = b.spec.mass / (a.spec.mass + b.spec.mass);
     a.x -= nx * depth * share; a.z -= nz * depth * share;

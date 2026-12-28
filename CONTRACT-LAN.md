@@ -6,7 +6,7 @@ One Node process on the host's computer serves `dist/` and a WebSocket at `/ws` 
 - Each client simulates ONLY its own car (stepVehicle at 1/120 s) and reports its state 30 times a second. Steering therefore has no network delay.
 - The server is the authority for: lobby, countdown/clock, AI cars (existing race.js/ai.js in Node), laps, positions, finish order, results.
 - Other cars are drawn dead-reckoned to the present (position + velocity + yaw rate from the sample's timestamp, clamped to 250 ms), with visual error smoothing. Do not draw them in the past: at 60 m/s 80 ms is 5 m, and side-by-side racing and contact would break.
-- Contact: each client resolves collisions between its own car and the dead-reckoned others and keeps only the change to its own car. The server does the same for AI cars.
+- Contact: each client resolves collisions between its own car and the dead-reckoned others and keeps only the change to its own car. Damage works the same way: the owner's report (`damage`, eight zones in one integer) is what everybody shows. The server does the same for AI cars.
 - Clock: client estimates the server clock from ping round trips (lowest RTT wins). All samples carry server-clock time.
 - race.js charges a lap when s jumps forward more than 5 m in a step (shortcut rule). Late or missing packets at 100 m/s must NOT trigger that for remote humans, and must not hand out free laps either.
 - No pause in a LAN race: the menu opens over a running race. A client that sends nothing for 1.5 s (hidden tab) or disconnects gets its car driven by the AI until it returns; a disconnected player is marked `left`.

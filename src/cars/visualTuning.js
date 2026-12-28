@@ -24,6 +24,13 @@ export function cloneMaterial(src) {
   return m;
 }
 
+/** The same with the tuning values of the original as they are now. */
+export function cloneTuned(src) {
+  const m = cloneMaterial(src);
+  for (const k in src.live) { const { value } = src.live[k]; m.live[k].value = value.clone?.() ?? value; }
+  return m;
+}
+
 // ---- shader parts. vFlake is the position in car space, short of the offset of the body mesh.
 const PAINT = `#include <lights_physical_fragment>`;
 export function paintShader(shader, live, offset) {

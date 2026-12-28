@@ -1,8 +1,9 @@
 // City traffic on screen: instanced copies of the light car models (traffic.glb, made by tools/build-traffic.mjs) and a bus. The cars themselves come from src/race/traffic.js.
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshDepthMaterial, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { CRUSH, SCAR, SCAR_AT } from '../cars/dents.js';
 import { KINDS } from '../race/traffic.js';
 import { patch, shared, url } from './lib.js';
 
@@ -69,37 +70,52 @@ let loaded = null;
 /** Any number of cars as instances with levels of detail. Each frame or whenever they change: begin(camera), put() for each, end(). */
 export function createCarPool() {
   const root = new Group(), material = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.15 }), 'traffic', {
-    vPars: `attribute float _part; attribute vec2 _wheel; attribute vec4 paint; attribute vec2 state; varying float vPart; varying vec2 vState;
+    vPars: `attribute float _part; attribute vec2 _wheel; attribute vec4 paint; attribute vec4 state; attribute vec4 dentA; attribute vec4 dentB; varying float vPart; varying vec2 vState; varying vec2 vCrush; varying vec3 vCrushAt;
+      ${CRUSH}
       vec2 turned(vec2 q) { float a = state.y, c = cos(a), s = sin(a); return vec2(c * q.x - s * q.y, s * q.x + c * q.y); }`,
-    vNormal: 'if (_wheel.x > 0.0) objectNormal.yz = turned(objectNormal.yz);',
-    vBegin: 'vPart = _part; vState = vec2(paint.a, state.x); if (_part > 0.5 && _part < 1.5) vColor.rgb *= paint.rgb; if (_wheel.x > 0.0) transformed.yz = _wheel + turned(transformed.yz - _wheel);',
-    fPars: 'varying float vPart; varying vec2 vState;',
-    fRough: 'if (vPart > 2.5 && vPart < 3.5) roughnessFactor = 0.06; else if (vPart < 0.5) roughnessFactor = 0.6;',
-    fEmissive: 'if (vPart > 3.5) totalEmissiveRadiance += vec3(3.2, 2.9, 2.3) * vState.y; else if (vPart > 1.5 && vPart < 2.5) totalEmissiveRadiance += vec3(2.6, 0.05, 0.03) * vState.x;',
+    vNormal: `if (_wheel.x > 0.0) objectNormal.yz = turned(objectNormal.yz);
+      vec3 crushMove = vec3(0.0); vCrush = vec2(0.0); vCrushAt = position;
+      if (_wheel.x <= 0.0 && dot(dentA + dentB, vec4(1.0)) > 0.0) {
+        vec4 c = crush(position, dentA, dentB, state.zw); crushMove = c.xyz; vCrush = vec2(min(1.0, length(c.xyz) / 0.3), c.w);
+        if (dot(c.xyz, c.xyz) > 1e-7) objectNormal = crushNormal(position, normalize(objectNormal), c.xyz, dentA, dentB, state.zw);
+      }`,
+    vBegin: 'transformed += crushMove; vPart = _part; vState = vec2(paint.a, state.x); if (_part > 0.5 && _part < 1.5) vColor.rgb *= paint.rgb; if (_wheel.x > 0.0) transformed.yz = _wheel + turned(transformed.yz - _wheel);',
+    fPars: `varying float vPart; varying vec2 vState; varying vec2 vCrush; varying vec3 vCrushAt;\n${CRUSH}`,
+    fRough: `if (vPart > 2.5 && vPart < 3.5) roughnessFactor = 0.06; else if (vPart < 0.5) roughnessFactor = 0.6;
+      if (vCrush.x > 0.0 && vPart > 0.5 && vPart < 1.5) { float scar = ${SCAR_AT}; ${SCAR} }`,
+    fEmissive: 'float alive = 1.0 - smoothstep(0.5, 0.75, vCrush.y); if (vPart > 3.5) totalEmissiveRadiance += vec3(3.2, 2.9, 2.3) * vState.y * alive; else if (vPart > 1.5 && vPart < 2.5) totalEmissiveRadiance += vec3(2.6, 0.05, 0.03) * vState.x * alive;',
   });
+  const depth = new MeshDepthMaterial(); // the shadow follows the dents, or they would lie in the shade of the old shape
+  depth.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 _wheel; attribute vec4 state; attribute vec4 dentA; attribute vec4 dentB;\n${CRUSH}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (_wheel.x <= 0.0 && dot(dentA + dentB, vec4(1.0)) > 0.0) transformed += crush(position, dentA, dentB, state.zw).xyz;');
+  };
+  depth.customProgramCacheKey = () => 'traffic-depth';
   const pools = {}, paints = [PAINTS, BUSES].map((list) => list.map((c) => new Color(c))), M = new Matrix4(), P = new Vector3(), Q = new Quaternion(), ONE = new Vector3(1, 1, 1), F = new Vector3(), U = new Vector3(), R = new Vector3(), B = new Matrix4(), eye = new Vector3();
   const all = Object.entries(loaded).flatMap(([id, shapes]) => (pools[id] = shapes.map((shape, lod) => {
     const g = shape.clone(), max = MAX[id === 'bus' ? 1 : lod], mesh = new InstancedMesh(g, material, max); // a copy, since dispose() frees it
-    for (const [name, n] of [['paint', 4], ['state', 2]]) { const a = new InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); }
-    mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.userData.max = max; root.add(mesh);
+    for (const [name, n] of [['paint', 4], ['state', 4], ['dentA', 4], ['dentB', 4]]) { const a = new InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(DynamicDrawUsage); g.setAttribute(name, a); }
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = depth; mesh.frustumCulled = false; mesh.count = 0; mesh.userData.max = max; root.add(mesh);
     return mesh;
   })));
   return {
     root,
     begin(camera) { eye.copy(camera.position); for (const m of all) m.count = 0; },
     /** brake and lamp 0..1; roll: metres driven, turns the wheels. */
-    put(kind, tint, x, y, z, heading, slope, brake, lamp, roll) {
+    put(kind, tint, x, y, z, heading, slope, brake, lamp, roll, damage) {
       const spec = KINDS[kind], sin = Math.sin(heading), cos = Math.cos(heading), dx = eye.x - x, dy = eye.y - y, dz = eye.z - z;
       if (dy < spec.height + 0.2 && Math.abs(dx * sin + dz * cos) < spec.length / 2 + 0.5 && Math.abs(dx * cos - dz * sin) < spec.width / 2 + 0.3) return; // never look at the inside of a car
       const names = MODELS[kind], lods = pools[names[Math.floor(tint * 7919) % names.length]], far = Math.hypot(dx, dy, dz); let k = 0; while (k < lods.length - 1 && (far > FAR[k] || lods[k].count === lods[k].userData.max)) k++;
       const m = lods[k]; if (m.count === m.userData.max) return;
       F.set(sin, slope, cos).normalize(); R.set(cos, 0, -sin); U.crossVectors(F, R); B.makeBasis(R, U, F); Q.setFromRotationMatrix(B);
       M.compose(P.set(x, y, z), Q, ONE).toArray(m.instanceMatrix.array, m.count * 16);
-      const list = paints[kind === 3 ? 1 : 0], { paint, state } = m.geometry.attributes, i = m.count++; list[Math.floor(tint * list.length)].toArray(paint.array, i * 4); paint.array[i * 4 + 3] = brake;
-      state.array[i * 2] = lamp; state.array[i * 2 + 1] = (roll / (kind === 3 ? 0.47 : kind === 2 ? 0.4 : 0.32)) % (2 * Math.PI);
+      const list = paints[kind === 3 ? 1 : 0], { paint, state, dentA, dentB } = m.geometry.attributes, i = m.count++; list[Math.floor(tint * list.length)].toArray(paint.array, i * 4); paint.array[i * 4 + 3] = brake;
+      state.array[i * 4] = lamp; state.array[i * 4 + 2] = spec.width / 2; state.array[i * 4 + 3] = spec.length / 2;
+      for (let k = 0; k < 4; k++) { dentA.array[i * 4 + k] = damage?.[k] ?? 0; dentB.array[i * 4 + k] = damage?.[k + 4] ?? 0; }
+      state.array[i * 4 + 1] = (roll / (kind === 3 ? 0.47 : kind === 2 ? 0.4 : 0.32)) % (2 * Math.PI);
     },
-    end() { for (const m of all) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = m.geometry.attributes.paint.needsUpdate = m.geometry.attributes.state.needsUpdate = true; } },
-    dispose() { root.removeFromParent(); for (const m of all) { m.geometry.dispose(); m.dispose(); } material.dispose(); },
+    end() { for (const m of all) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; for (const k of ['paint', 'state', 'dentA', 'dentB']) m.geometry.attributes[k].needsUpdate = true; } },
+    dispose() { root.removeFromParent(); for (const m of all) { m.geometry.dispose(); m.dispose(); } material.dispose(); depth.dispose(); },
   };
 }
 
@@ -110,7 +126,7 @@ export function createTrafficVisual() {
     root: pool.root,
     update(traffic, s, back, camera) {
       shared.uTraffic.value = traffic.time - back; pool.begin(camera);
-      for (const c of traffic.near(s, VIEW, VIEW)) pool.put(c.kind, c.tint, c.x - c.vx * back, c.y, c.z - c.vz * back, c.heading, c.slope, c.speed < 1.2 && !c.inner ? 1 : 0.18, 1, c.rolled - c.speed * back);
+      for (const c of traffic.near(s, VIEW, VIEW)) pool.put(c.kind, c.tint, c.x - c.vx * back, c.y, c.z - c.vz * back, c.heading, c.slope, c.speed < 1.2 && !c.inner ? 1 : 0.18, 1, c.rolled - c.speed * back, c.damage);
       pool.end();
     },
     dispose: pool.dispose,

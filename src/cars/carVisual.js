@@ -2,8 +2,9 @@
 import { CanvasTexture, Color, FrontSide, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { createDents } from './dents.js';
 import { CARS } from './specs.js';
-import { cloneMaterial, createTuner, glassShader, makeLive, markRims, paintShader, rimShader } from './visualTuning.js';
+import { cloneMaterial, cloneTuned, createTuner, glassShader, makeLive, markRims, paintShader, rimShader } from './visualTuning.js';
 
 const WHEELS = ['FL', 'FR', 'RL', 'RR'];
 const LIGHTS = ['headlight', 'yellowlight', 'taillight', 'brakelight'];
@@ -170,7 +171,8 @@ export async function loadCars(renderer, onProgress = () => {}, id = 'gtr') {
   onProgress(1);
 }
 
-export function createCarVisual(id, { color = CARS[id].colors[0].hex, detail = 'high', tune } = {}) {
+/** dents: show v.damage. The tune is then final, since the materials are taken over from the tuner. */
+export function createCarVisual(id, { color = CARS[id].colors[0].hex, detail = 'high', tune, dents = false } = {}) {
   const template = templates[`${id}.${detail}`];
   if (!template) throw new Error(`${id}.${detail} is not loaded, await ensureCar() first`);
   const root = new Group(), model = template.scene.clone(true), shadow = template.shadow.clone();
@@ -212,6 +214,7 @@ export function createCarVisual(id, { color = CARS[id].colors[0].hex, detail = '
 
   const eye = new Vector3(...(EYE[id] ?? [0, -1e6, 0])), tuner = createTuner(id, { template, detail, model, shadow, wheels, own, eye, exhausts });
 
+  let dented = null;
   const visual = {
     root,
     exhausts,
@@ -230,6 +233,7 @@ export function createCarVisual(id, { color = CARS[id].colors[0].hex, detail = '
       });
       steering?.quaternion.setFromAxisAngle(column, v.steerAngle * STEERING_RATIO);
       if (detail === 'high') { root.updateMatrixWorld(); cabinEye.value.copy(visual.eye).applyMatrix4(root.matrixWorld); }
+      dented?.update(v.damage);
       const b = v.brake > 0.05 || !!v.handbrake;
       if (b !== braking) { braking = b; applyLights(); }
     },
@@ -242,10 +246,16 @@ export function createCarVisual(id, { color = CARS[id].colors[0].hex, detail = '
     dispose() {
       root.removeFromParent();
       tuner.dispose();
+      dented?.dispose();
       for (const m of Object.values(own)) m.dispose();
     },
   };
   visual.setColor(new Color(color));
   if (tune) visual.setTune(tune);
+  if (dents) {
+    const rigid = new Set([...wheels.map(w => w.hub), steering]), body = [];
+    (function collect(o) { if (rigid.has(o)) return; if (o.isMesh) body.push(o); o.children.forEach(collect); })(model);
+    dented = createDents(CARS[id], root, body, Object.values(own), cloneTuned);
+  }
   return visual;
 }

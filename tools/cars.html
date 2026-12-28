@@ -27,7 +27,7 @@ await loadCars(renderer);
 await Promise.all(CAR_IDS.flatMap(id => ['high', 'race'].map(d => ensureCar(id, d)))); // the check page switches cars synchronously
 let list = [], fake, auto = true;
 const make = (x = 0, z = 0) => ({ x, y: 0, z, heading: 0, pitch: 0, roll: 0, steerAngle: 0, brake: 0, handbrake: false, wheels: [0, 1, 2, 3].map(() => ({ spin: 0, steer: 0, compression: 0 })) });
-const show = (id, detail = 'high', color, tune) => { list.forEach(c => c.v.dispose()); fake = make(); list = [{ v: createCarVisual(id, { detail, color, tune }), f: fake }]; list[0].hubY = ['FL', 'FR', 'RL', 'RR'].map(w => list[0].v.root.getObjectByName('wheel_' + w).parent.position.y); scene.add(list[0].v.root); };
+const show = (id, detail = 'high', color, tune, damage) => { list.forEach(c => c.v.dispose()); fake = make(); fake.damage = damage; list = [{ v: createCarVisual(id, { detail, color, tune, dents: !!damage }), f: fake }]; list[0].hubY = ['FL', 'FR', 'RL', 'RR'].map(w => list[0].v.root.getObjectByName('wheel_' + w).parent.position.y); scene.add(list[0].v.root); };
 const steer = a => { fake.wheels[0].steer = fake.wheels[1].steer = a; };
 window.cars = {
   T, scene, cam, ids: CAR_IDS, specs: CARS, show,

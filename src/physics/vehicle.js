@@ -7,6 +7,7 @@
 // drift > 0 = the car travels to the left of where its nose points.
 import { effects, tunedSpec } from '../cars/tuning.js';
 import * as realTrack from '../track/trackData.js';
+import { hurt, powerLeft, whole } from './damage.js';
 
 const G = 9.81, RHO = 1.2, SUBSTEPS = 4;
 const KAPPA_PEAK = 0.09, ALPHA_PEAK = 0.13; // slip ratio and slip angle (rad) at the grip peak
@@ -109,7 +110,7 @@ export function resetVehicle(v, s, lateral = 0, track = realTrack) {
     pitch: -Math.atan(f.slope), roll: 0, groundPitch: -Math.atan(f.slope), groundRoll: 0,
     vx: 0, vz: 0, speed: 0, yawRate: 0, rpm: v.spec.idleRpm, gear: 1, shifting: false,
     throttle: 0, brake: 0, handbrake: false, steerAngle: 0, s: track.wrap(s), lateral, surface: track.surfaceAt(lateral),
-    autoGears: true, ax: 0, ay: 0, drift: 0, impact: 0,
+    autoGears: true, ax: 0, ay: 0, drift: 0, impact: 0, damage: whole(),
     wheels: [0, 1, 2, 3].map(() => ({ spin: 0, steer: 0, compression: 0, slip: 0, surface: track.surfaceAt(lateral) })),
     // internal state
     omega: [0, 0, 0, 0], steerInput: 0, steerLimit: 0, shiftTimer: 0, demand: 0, reverseTimer: 0, shiftHeld: false,
@@ -211,7 +212,7 @@ function substep(v, thr, brk, h) {
   } else {
     const drag = coupled > spec.idleRpm * 1.3 ? spec.torqueNm * 0.09 * coupled / spec.redlineRpm : 0;
     const pull = coupled < spec.redlineRpm ? torqueAt(phys.torque, target) : 0;
-    drive = (thr * pull - (1 - thr) * drag) * ratio * phys.eff;
+    drive = (thr * pull * powerLeft(v.damage) - (1 - thr) * drag) * ratio * phys.eff;
   }
   v.rpm += (clamp(target, spec.idleRpm, spec.redlineRpm) - v.rpm) * Math.min(1, h * 22);
   const geared = open || coupled < floor ? 0 : phys.engInertia * ratio * ratio / (phys.split > 0 ? 4 : 2);
@@ -333,7 +334,7 @@ export function containVehicle(v, track = realTrack) {
   const B = track.BARRIER_OFFSET, nose = v.spec.length / 2, end = track.beyondEnd?.(track.wrap(v.s + nose)) || track.beyondEnd?.(track.wrap(v.s - nose));
   if (end) { // wall across the end of an open road
     const c = track.sample(v.s), out = Math.sign(end), speed = (v.vx * c.tx + v.vz * c.tz) * out;
-    if (speed > 0) { v.vx -= c.tx * out * speed * 1.12; v.vz -= c.tz * out * speed * 1.12; v.impact = Math.max(v.impact, speed); }
+    if (speed > 0) { v.vx -= c.tx * out * speed * 1.12; v.vz -= c.tz * out * speed * 1.12; v.impact = Math.max(v.impact, speed); hurt(v, v.x + c.tx * out * nose, v.z + c.tz * out * nose, speed); }
     v.x -= c.tx * end; v.z -= c.tz * end;
     locate(v, track);
   }
@@ -355,6 +356,7 @@ export function containVehicle(v, track = realTrack) {
       const slide = v.vx * c.tx + v.vz * c.tz, loss = Math.min(Math.abs(slide), WALL_DRAG * jn / v.spec.mass * clamp((Math.abs(slide) - 12) / 15, 0, 1)) * Math.sign(slide);
       v.vx -= c.tx * loss; v.vz -= c.tz * loss;
       v.impact = Math.max(v.impact, n.speed);
+      hurt(v, hit.px, hit.pz, jn / v.spec.mass);
       v.scrape = SCRAPE_TIME;
     }
     v.x -= nx * (worst + 1e-3); v.z -= nz * (worst + 1e-3);

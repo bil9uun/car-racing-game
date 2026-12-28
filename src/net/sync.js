@@ -1,5 +1,6 @@
 // Car state on the wire, dead reckoning and remote cars. Used by both the browser and the server.
 import { resolveCarCollisions } from '../physics/collisions.js';
+import { packDamage, unpackDamage, whole } from '../physics/damage.js';
 import { locate, stepVehicle } from '../physics/vehicle.js';
 import { project } from '../track/trackData.js';
 import { LOCKED } from '../race/race.js';
@@ -15,13 +16,13 @@ const norm = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // name, min, max, decimals. t is server time; jumps counts teleports, which viewers must not smooth.
 const FIELDS = [
   ['t', 0, 1e9, 4], ['x', -5000, 5000, 3], ['z', -5000, 5000, 3], ['heading', -4, 4, 4], ['vx', -150, 150, 3], ['vz', -150, 150, 3],
-  ['yawRate', -15, 15, 4], ['throttle', 0, 1, 2], ['brake', 0, 1, 2], ['steer', -1, 1, 2], ['handbrake', 0, 1, 0], ['gear', -1, 8, 0], ['jumps', 0, 1e6, 0],
+  ['yawRate', -15, 15, 4], ['throttle', 0, 1, 2], ['brake', 0, 1, 2], ['steer', -1, 1, 2], ['handbrake', 0, 1, 0], ['gear', -1, 8, 0], ['jumps', 0, 1e6, 0], ['damage', 0, 2 ** 32 - 1, 0],
 ];
 
 export function readState(v, input, t, jumps) {
   return {
     t, x: v.x, z: v.z, heading: norm(v.heading), vx: v.vx, vz: v.vz, yawRate: v.yawRate,
-    throttle: input.throttle || 0, brake: input.brake || 0, steer: input.steer || 0, handbrake: input.handbrake ? 1 : 0, gear: v.gear, jumps,
+    throttle: input.throttle || 0, brake: input.brake || 0, steer: input.steer || 0, handbrake: input.handbrake ? 1 : 0, gear: v.gear, jumps, damage: packDamage(v.damage),
   };
 }
 export const pack = (state) => FIELDS.map(([k, min, max, digits]) => +clamp(state[k], min, max).toFixed(digits));
@@ -57,6 +58,7 @@ export function place(v, { x, z, heading, vx, vz, yawRate }) {
 export function placeRolling(v, state, dt) {
   place(v, advance(state, dt));
   v.gear = Math.min(state.gear, v.spec.gears.length);
+  v.damage = unpackDamage(state.damage);
   v.shiftTimer = 0;
   v.steerInput = state.steer;
   v.steerAngle = v.speed > 4 ? clamp(Math.atan(v.spec.wheelbase * v.yawRate / v.speed), -.5, .5) : 0;
@@ -67,7 +69,7 @@ export function placeRolling(v, state, dt) {
 /** A car driven somewhere else. It runs the normal physics with the reported controls, for wheels, body, smoke and
  *  sound, but its pose is always the predicted one plus an error that fades out. */
 export function createGhost(v) {
-  let state = null, clock = 0, fix = { x: 0, z: 0, heading: 0 }, kick = { vx: 0, vz: 0, yawRate: 0 }, kickedAt = -1, placed = null;
+  let state = null, clock = 0, fix = { x: 0, z: 0, heading: 0 }, kick = { vx: 0, vz: 0, yawRate: 0 }, kickedAt = -1, placed = null, dents = whole(); // dents: as its owner reports them, contacts seen here add nothing
   const predict = (t) => advance(state, clamp(t - state.t, -.1, MAX_AGE));
   return {
     get state() { return state; },
@@ -77,7 +79,7 @@ export function createGhost(v) {
     receive(next, t) {
       if (state && next.t === state.t) return;
       const jumped = state && next.jumps !== state.jumps;
-      state = next; clock = t;
+      state = next; clock = t; dents = unpackDamage(state.damage);
       const p = predict(t);
       fix = { x: v.x - p.x, z: v.z - p.z, heading: norm(v.heading - p.heading) };
       if (jumped || Math.hypot(fix.x, fix.z) > CUT) { fix = { x: 0, z: 0, heading: 0 }; placeRolling(v, state, clamp(t - state.t, -.1, MAX_AGE)); }
@@ -94,10 +96,12 @@ export function createGhost(v) {
       fix.x = (fix.x + kick.vx * dt) * keep; fix.z = (fix.z + kick.vz * dt) * keep; fix.heading = (fix.heading + kick.yawRate * dt) * keep;
       placed = { x: p.x + fix.x, z: p.z + fix.z, heading: p.heading + fix.heading, vx: p.vx + kick.vx, vz: p.vz + kick.vz, yawRate: p.yawRate + kick.yawRate };
       place(v, placed);
+      v.damage = [...dents];
     },
     /** Contact pushed the car here. Its owner works that out alone; until the news arrives this copy keeps the push,
      *  otherwise it would act like a wall and hit again in every step. */
     absorb() {
+      v.damage = [...dents];
       if (!placed || (v.x === placed.x && v.z === placed.z && v.vx === placed.vx && v.vz === placed.vz)) return;
       for (const k of ['x', 'z', 'heading']) fix[k] += v[k] - placed[k];
       for (const k of ['vx', 'vz', 'yawRate']) kick[k] += v[k] - placed[k];

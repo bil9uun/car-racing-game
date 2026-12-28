@@ -222,7 +222,7 @@ async function startRace(trackId, playerCar, carIds, build) {
   race = build();
   visuals = race.entries.map((entry) => {
     const { vehicle } = entry;
-    const visual = createCarVisual(vehicle.id, { color: entry.color, tune: entry.tune, detail: entry.isPlayer ? 'high' : 'race' });
+    const visual = createCarVisual(vehicle.id, { color: entry.color, tune: entry.tune, detail: entry.isPlayer ? 'high' : 'race', dents: true });
     visual.setLights(true);
     scene.add(visual.root);
     return { entry, vehicle, visual, prev: makeView(vehicle), view: makeView(vehicle) };

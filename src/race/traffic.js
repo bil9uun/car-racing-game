@@ -1,6 +1,7 @@
 // City traffic on maps with `traffic: true`. No three.js, no DOM. Where every car is follows from the race time alone,
 // so the server and all browsers agree without a message. Pushes from a collision are local and fade out.
 import { resolveCarCollisions } from '../physics/collisions.js';
+import { whole } from '../physics/damage.js';
 import { FINISH, LENGTH, SEAM, TRACKS, deltaS, sample, trackId, wrap } from '../track/trackData.js';
 
 export const KINDS = [
@@ -55,7 +56,7 @@ export function createTraffic() {
     const pick = hash(k, lane.seed + 20), kind = k % 2 && hash(k, lane.seed + 40) < lane.buses * 2 ? 3 : pick < 0.45 ? 0 : pick < 0.75 ? 1 : 2, spec = KINDS[kind];
     return {
       key: lane.seed * 1000 + k, kind, tint: hash(k, lane.seed + 60), inner: lane.inner, spec, phys: { cgZ: 0, iz: spec.mass * (spec.length ** 2 + spec.width ** 2) / 12 },
-      lane, k, s0, frame: {}, impact: 0, push: null, stamp: null,
+      lane, k, s0, frame: {}, impact: 0, damage: whole(), push: null, stamp: null,
     };
   }
   /** Moves a car to where it is at the current time. */

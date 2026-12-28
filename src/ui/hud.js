@@ -1,4 +1,5 @@
 // Race HUD. Per-frame work is canvas only; text nodes are written only when their value changes.
+import { totalDamage } from '../physics/damage.js';
 import { FINISH, LENGTH, SEAM, STEP, sample, trackId } from '../track/trackData.js';
 
 const INK = '#1d2456', AZALEA = '#dc1f5f', YELLOW = '#ffc21a', SKY = '#58b7f0', MIST = '#e3eaf7';
@@ -31,6 +32,7 @@ export const hudHtml = `
     <div class="loops"><span>Сүүлийн тойрог</span><b data-k="last"></b></div>
     <div class="loops"><span>Шилдэг тойрог</span><b data-k="best"></b></div>
     <div><span>Дрифт оноо</span><b data-k="total"></b></div>
+    <div><span>Эвдрэл</span><b data-k="harm"></b></div>
   </div>
   <div class="map"><canvas></canvas><canvas></canvas></div>
   <div class="dial"><canvas></canvas><div class="speed" data-k="speed"></div><div class="unit">км/ц</div><div class="gear" data-k="gear"></div></div>
@@ -184,6 +186,7 @@ export function createHud(el) {
       // drift: the running chain, then for a moment what became of it
       const d = me.drift, running = d.points >= 1, over = !running && d.outcomeLeft > 0;
       put('total', points(d.total));
+      put('harm', `${Math.round(totalDamage(v.damage) * 100)}%`);
       if (running) {
         put('mult', `×${d.multiplier}`); putSlots('chain', points(d.points));
         put('what', d.sliding ? `Дрифт ${Math.round(d.angle * 57.3)}°` : 'Дахин гулсаж холбоорой');

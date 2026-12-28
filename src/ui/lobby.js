@@ -1,5 +1,6 @@
 // LAN lobby. Rows are built once and only changed text is written, so updates never touch focus or typing.
 import { CARS } from '../cars/specs.js';
+import { TRACKS } from '../track/trackData.js';
 import { carName } from './hud.js';
 import { levelText } from './tune.js';
 
@@ -113,7 +114,8 @@ export function createLobby(el, emit) {
       press('[data-lan-laps]', 'lanLaps', next.laps); press('[data-lan-difficulty]', 'lanDifficulty', next.difficulty); press('[data-lan-ai]', 'lanAi', next.aiFill ? 1 : 0);
       $('.maps').hidden = !next.track; press('[data-track]', 'track', next.track);
       for (const b of $$('[data-track]')) b.disabled = me.id !== next.hostId;
-      put($('.rules'), `${next.laps} тойрог · ${DIFFICULTY[next.difficulty]} түвшин · AI\u00a0${next.aiFill ? 'өрсөлдөгчтэй' : 'өрсөлдөгчгүй'}`);
+      for (const b of $$('[data-lan-laps]')) b.disabled = !!TRACKS[next.track]?.open; // driven once
+      put($('.rules'), `${TRACKS[next.track]?.open ? '' : `${next.laps} тойрог · `}${DIFFICULTY[next.difficulty]} түвшин · AI\u00a0${next.aiFill ? 'өрсөлдөгчтэй' : 'өрсөлдөгчгүй'}`);
       paintButton();
     },
   };

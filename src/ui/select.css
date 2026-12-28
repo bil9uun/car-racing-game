@@ -20,7 +20,7 @@
 .maps span { display: grid; gap: .3rem; }
 .maps b { font: italic 800 1.3rem/1 var(--display); white-space: nowrap; }
 .maps small { font-size: max(.95rem, 12px); line-height: 1; font-weight: 600; opacity: .8; }
-[data-track=sakura] { --tint: #ffd0de; } [data-track=steppe] { --tint: #ffe08a; } [data-track=city] { --tint: #b9b4f2; } [data-track=pass] { --tint: #cfe8fa; }
+[data-track=sakura] { --tint: #ffd0de; } [data-track=steppe] { --tint: #ffe08a; } [data-track=city] { --tint: #b9b4f2; } [data-track=pass] { --tint: #cfe8fa; } [data-track=ulaanbaatar] { --tint: #f7b9a0; }
 
 /* lobby: the seats are on the right, so the maps move under the address; a guest sees only the chosen one */
 .lobby .maps { right: auto; left: 0; top: 17.2rem; width: 17.5rem; }
@@ -50,10 +50,10 @@
   .cars .step { width: 3.4rem; min-height: 3.4rem; border-radius: 50%; }
   .cars .classes { height: 3.4rem; border-radius: 1.7rem; }
   .cars .classes button, .cars .classes button[aria-pressed=true] { width: 2.8rem; min-height: 2.8rem; }
-  .maps { top: 4.7rem; width: 14.5rem; gap: .25rem; }
-  .maps button { height: 3.3rem; grid-template-columns: 2.8rem minmax(0, 1fr); gap: .8rem; }
-  .maps svg { width: 2.8rem; height: 2.8rem; padding: .3rem; }
-  .maps span { gap: .15rem; } .maps b { font-size: 1.05rem; }
+  .maps { top: 4.6rem; width: 14.5rem; gap: .2rem; }
+  .maps button { height: 2.7rem; grid-template-columns: 2.4rem minmax(0, 1fr); gap: .8rem; padding-left: .15rem; }
+  .maps svg { width: 2.4rem; height: 2.4rem; padding: .3rem; }
+  .maps span { gap: .05rem; } .maps b { font-size: 1.05rem; }
   .lobby .maps { top: 9rem; left: var(--l); width: 25rem; grid-template-columns: 1fr 1fr; }
   .lobby .maps button { height: 2.9rem; grid-template-columns: minmax(0, 1fr) 2.4rem; padding: 0 .25rem 0 1rem; border-radius: 1.45rem; }
   .lobby .maps svg { width: 2.4rem; height: 2.4rem; } .lobby .maps b { font-size: 1rem; }
@@ -61,8 +61,9 @@
 }
 @media (max-height: 520px) and (max-width: 740px) {
   .garage .title .name { font-size: 1.9rem; }
-  .garage .maps { top: 4.4rem; width: 12.5rem; } .garage .maps button { height: 2.85rem; } .garage .maps svg { width: 2.4rem; height: 2.4rem; }
-  .garage .maps button { grid-template-columns: 2.4rem minmax(0, 1fr); }
+  .garage .maps { top: 4.4rem; width: 12.5rem; gap: .15rem; } .garage .maps button { height: 2.3rem; min-height: 0; } .garage .maps svg { width: 2.1rem; height: 2.1rem; }
+  .garage .maps button { grid-template-columns: 2.1rem minmax(0, 1fr); }
+  .lobby .maps { gap: .15rem; } .lobby .maps button { height: 2.3rem; min-height: 0; } .lobby .maps svg { width: 2.1rem; height: 2.1rem; }
   .busy { top: 7.5rem; left: 36%; }
   .garage.on ~ .alert { bottom: 12.8rem; }
 }

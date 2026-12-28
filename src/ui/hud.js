@@ -1,5 +1,5 @@
 // Race HUD. Per-frame work is canvas only; text nodes are written only when their value changes.
-import { LENGTH, sample, trackId } from '../track/trackData.js';
+import { FINISH, LENGTH, SEAM, STEP, sample, trackId } from '../track/trackData.js';
 
 const INK = '#1d2456', AZALEA = '#dc1f5f', YELLOW = '#ffc21a', SKY = '#58b7f0', MIST = '#e3eaf7';
 const BANDS = [[0.925, AZALEA], [0.855, YELLOW], [0.785, SKY]];
@@ -23,13 +23,13 @@ export const points = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '
 export const hudHtml = `
   <div class="place">
     <div><div class="label">Байр</div><div class="big"><span data-k="pos"></span><span class="of" data-k="cars"></span></div></div>
-    <div class="lap"><div class="label">Тойрог</div><div class="big"><span data-k="lap"></span><span class="of" data-k="laps"></span></div></div>
+    <div class="lap"><div class="label" data-k="lapLabel"></div><div class="big"><span data-k="lap"></span><span class="of" data-k="laps"></span></div></div>
   </div>
   <div class="rows"></div>
   <div class="times">
     <div class="now" data-k="now"></div>
-    <div><span>Сүүлийн тойрог</span><b data-k="last"></b></div>
-    <div><span>Шилдэг тойрог</span><b data-k="best"></b></div>
+    <div class="loops"><span>Сүүлийн тойрог</span><b data-k="last"></b></div>
+    <div class="loops"><span>Шилдэг тойрог</span><b data-k="best"></b></div>
     <div><span>Дрифт оноо</span><b data-k="total"></b></div>
   </div>
   <div class="map"><canvas></canvas><canvas></canvas></div>
@@ -96,7 +96,7 @@ export function createHud(el) {
     const [mw, mh] = fit(trackCanvas), t = trackCanvas.getContext('2d');
     fit(dotCanvas);
     mapPx = mw / trackCanvas.clientWidth;
-    const pts = Array.from({ length: 400 }, (_, i) => { const p = sample(i / 400 * LENGTH); return [-p.x, -p.z]; });
+    const pts = Array.from({ length: 400 }, (_, i) => { const p = sample((SEAM < 0 ? 0 : SEAM * STEP + 1) + i / 400 * (SEAM < 0 ? LENGTH : LENGTH - STEP - 2)); return [-p.x, -p.z]; });
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), m = 9 * mapPx;
     const k = Math.min((mw - 2 * m) / (x1 - x0), (mh - 2 * m) / (y1 - y0));
@@ -104,13 +104,15 @@ export function createHud(el) {
     mapFn = (x, z) => [m + (-x - x0) * k, oy + (-z - y0) * k];
     const path = new Path2D();
     pts.forEach(([x, y], i) => path[i ? 'lineTo' : 'moveTo'](m + (x - x0) * k, oy + (y - y0) * k));
-    path.closePath();
+    if (SEAM < 0) path.closePath();
     const lw = Math.max(3, mw / mapPx / 42) * mapPx;
     t.lineJoin = 'round';
     t.strokeStyle = INK; t.lineWidth = lw * 2.2; t.stroke(path);
     t.strokeStyle = '#fff'; t.lineWidth = lw; t.stroke(path);
-    const s = sample(0), [sx, sy] = mapFn(s.x, s.z);
-    t.fillStyle = AZALEA; t.fillRect(sx - lw * 1.6, sy - lw * 0.45, lw * 3.2, lw * 0.9);
+    for (const at of SEAM < 0 ? [0] : [0, FINISH]) {
+      const s = sample(at), [sx, sy] = mapFn(s.x, s.z), [a, b] = Math.abs(s.tx) > Math.abs(s.tz) ? [0.45, 1.6] : [1.6, 0.45];
+      t.fillStyle = AZALEA; t.fillRect(sx - lw * a, sy - lw * b, lw * 2 * a, lw * 2 * b);
+    }
     dirty = false;
   }
 
@@ -146,7 +148,7 @@ export function createHud(el) {
     update(race, dt) {
       const me = race.player, v = me.vehicle;
       if (spec !== v.spec) { spec = v.spec; dirty = true; }
-      if (dirty || mapTrack !== trackId) drawStatic();
+      if (dirty || mapTrack !== trackId) { drawStatic(); el.classList.toggle('open', SEAM >= 0); }
       if (!rows.length) {
         rowsEl.classList.toggle('lan', !!race.isLan);
         rows = race.entries.map((entry) => {
@@ -174,7 +176,8 @@ export function createHud(el) {
 
       // place, laps, times
       put('pos', String(me.position)); put('cars', `/${race.entries.length}`);
-      put('lap', String(Math.min(Math.max(me.lap, 1), race.laps))); put('laps', `/${race.laps}`);
+      if (SEAM < 0) { put('lapLabel', 'Тойрог'); put('lap', String(Math.min(Math.max(me.lap, 1), race.laps))); put('laps', `/${race.laps}`); }
+      else { put('lapLabel', 'Үлдсэн зам'); put('lap', (Math.max(0, FINISH - me.progress) / 1000).toFixed(1).replace('.', ',')); put('laps', ' км'); }
       putSlots('now', me.lapTime > 0 ? formatTime(me.lapTime, 1) : '0:00.0');
       put('last', formatTime(me.lastLap)); put('best', formatTime(me.bestLap));
 

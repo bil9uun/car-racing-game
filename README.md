@@ -4,7 +4,7 @@ Browser-based supercar racing game built with Three.js and Vite. Race against th
 
 - 16 cars in classes C, A, B and S, listed in `src/cars/specs.js` (sources of the figures: `SOURCES.md`).
 - Tuning: paint, stripes, wheels (two designs of its own for each car, eight for all), rims, spoilers, ride height, glass, underglow and four kinds of upgrades (`src/cars/tuning.js`, `CONTRACT-TUNING.md`), saved per car in the browser. In solo races the rivals get the same upgrades; in LAN races everyone brings their own.
-- 4 maps: blossom coast, Mongolian steppe, city at night, snowy mountain pass (`src/track/trackData.js`, `src/world/themes/`).
+- 5 maps: blossom coast, Mongolian steppe, city at night, snowy mountain pass, and Peace Avenue in Ulaanbaatar, a one-way run through city traffic instead of laps (`src/track/trackData.js`, `src/world/themes/`).
 
 ```
 npm install

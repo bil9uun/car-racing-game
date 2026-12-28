@@ -73,6 +73,7 @@ export function createServerRace({ number, people, track, laps, difficulty, aiFi
     if (race.phase === 'countdown') rules.setCountdown(Math.min(COUNTDOWN, startAt - clock));
     const locked = race.phase === 'countdown';
     if (!locked) race.time = clock - startAt;
+    if (race.traffic) race.traffic.time = race.time;
     race.dt = STEP;
     for (const e of entries) if (!e.driver && !locked && now() - e.heardAt > SILENCE) takeOver(e);
 
@@ -85,6 +86,7 @@ export function createServerRace({ number, people, track, laps, difficulty, aiFi
     for (const e of entries) if (e.driver) stepVehicle(e.vehicle, e.input, STEP); else e.ghost.update(clock, STEP);
     resolveCarCollisions(entries.filter((e) => e.driver || !e.ghost.frozen).map((e) => e.vehicle));
     for (const e of entries) if (!e.driver) e.ghost.absorb();
+    race.traffic?.step(entries.filter((e) => e.driver).map((e) => e.vehicle)); // people meet the traffic on their own computers
 
     if (!over) {
       for (const e of entries) if (e.driver) rules.follow(e, e.vehicle.s, race.time, STEP); else e.lead = deltaS(e.prevS, e.vehicle.s);

@@ -4,6 +4,7 @@ import { CARS } from './cars/specs.js';
 import { cleanTune } from './cars/tuning.js';
 import { createCarVisual, ensureCar, loadCars } from './cars/carVisual.js';
 import { HEIGHT } from './cars/visualTuning.js';
+import { createTrafficVisual } from './world/trafficVisual.js';
 import { createWorld } from './world/world.js';
 import { createGarage } from './world/garage.js';
 import { createRace } from './race/race.js';
@@ -58,7 +59,7 @@ let mode = 'loading'; // loading | garage | lobby | race | results
 let paused = false; // in a LAN race: the menu is open, but the race goes on
 let quality = 'high';
 let net = null; // connection to the LAN server while in a lobby or a LAN race
-let race = null, visuals = [], garageCar = null, accumulator = 0, garageTime = 0;
+let race = null, visuals = [], trafficVisual = null, garageCar = null, accumulator = 0, garageTime = 0;
 
 // ---------- loading ----------
 ui.showLoading(0);
@@ -189,6 +190,8 @@ function updateGarage(dt) {
 function clearRace() {
   for (const v of visuals) { v.visual.root.removeFromParent(); v.visual.dispose(); }
   visuals = [];
+  trafficVisual?.dispose();
+  trafficVisual = null;
   race = null;
 }
 let raceRequest = 0;
@@ -224,6 +227,10 @@ async function startRace(trackId, playerCar, carIds, build) {
     scene.add(visual.root);
     return { entry, vehicle, visual, prev: makeView(vehicle), view: makeView(vehicle) };
   });
+  if (race.traffic) {
+    trafficVisual = createTrafficVisual();
+    scene.add(trafficVisual.root);
+  }
   accumulator = 0;
   paused = false;
   fx.reset();
@@ -345,6 +352,7 @@ function updateRace(dt) {
   }
   const me = visuals.find((v) => v.entry.isPlayer);
   rig.update(me.view, dt);
+  trafficVisual?.update(race.traffic, me.vehicle.s, race.phase === 'countdown' ? 0 : (1 - alpha) * STEP, camera); // the queue starts with the race
   // A rival right behind would fill the screen: hide it while the camera is inside or just above it.
   const outside = rig.mode === 'chase' || rig.mode === 'far';
   for (const { visual, view } of visuals) {

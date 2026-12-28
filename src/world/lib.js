@@ -43,6 +43,7 @@ grain.wrapS = grain.wrapT = RepeatWrapping; grain.minFilter = grain.magFilter = 
 /** Uniforms shared by every patched material. farSun: static whole-track sun visibility, used outside the live shadow frustum. */
 export const shared = {
   uTime: { value: 0 },
+  uTraffic: { value: 0 }, // race time, for the traffic lights
   grain: { value: grain },
   farSun: { value: white },
   farSunM: { value: new Matrix4() },

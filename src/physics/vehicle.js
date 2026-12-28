@@ -330,7 +330,13 @@ export function corners(v) {
 
 /** Keeps the car between the barriers: push back, light bounce, sliding friction. */
 export function containVehicle(v, track = realTrack) {
-  const B = track.BARRIER_OFFSET;
+  const B = track.BARRIER_OFFSET, nose = v.spec.length / 2, end = track.beyondEnd?.(track.wrap(v.s + nose)) || track.beyondEnd?.(track.wrap(v.s - nose));
+  if (end) { // wall across the end of an open road
+    const c = track.sample(v.s), out = Math.sign(end), speed = (v.vx * c.tx + v.vz * c.tz) * out;
+    if (speed > 0) { v.vx -= c.tx * out * speed * 1.12; v.vz -= c.tz * out * speed * 1.12; v.impact = Math.max(v.impact, speed); }
+    v.x -= c.tx * end; v.z -= c.tz * end;
+    locate(v, track);
+  }
   for (let pass = 0; pass < 4; pass++) {
     if (Math.abs(v.lateral) + Math.hypot(v.spec.length, v.spec.width) / 2 <= B) return;
     let worst = 1e-6, hit = null;

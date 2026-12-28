@@ -50,6 +50,7 @@ export default {
 | `terrain.strip` | `{ lats, drop }`: cross-section of the fine mesh from 7.95 to 25.5 m; `false` leaves only the 7.5 m grid, so keep `height` below the road |
 | `terrain.ground` | `{ textures: { name: [file, options] }, material, uniforms, GLSL hooks }`. In scope: `gp` world xz, `sp` splat, `vLat` lateral distance, `vWN` world normal |
 | `terrain.far` | hills from 1.4 to 5.2 km: `{ color, fColor, fNormal }`, or `false` |
+| `terrain.size` | `[x, z]` metres of the fine ground mesh round the centre, default `[3000, 3000]`; the far hills begin at its edge |
 | `terrain.box`, `terrain.center` | area with splat and height map; default: track bounds + 260 m |
 | `grass` | options of `createGrass`, a list of them, or nothing |
 | `build(kit)` | async; adds everything else to `kit.root` (start area, props, vegetation, mountains, particles). Return `{ plants }` if you used `createPlants` |
@@ -58,7 +59,7 @@ GLSL hooks: `fPars`, `fColor` (road: edit `base`; ground: edit `diffuseColor.rgb
 
 ## kit
 
-`P[i]` track samples, `COUNT`, `STEP`, `LENGTH`, `box`, `center`, `sun`, `envMap`, `heightMap`, `root`, `renderer`.
+`P[i]` track samples, `COUNT`, `STEP`, `LENGTH`, `FINISH`, `SEAM` (open roads only, see `track/trackData.js`: do not connect samples `SEAM - 1` and `SEAM`), `box`, `center`, `sun`, `envMap`, `heightMap`, `root`, `renderer`.
 - `height(x, z)`, `nearest(x, z)` (returns one shared object: copy it to keep it), `frame(s, lateral, y, yaw, onGround)` -> Matrix4
 - `texture(name, { srgb, repeat, anisotropy })`: `'grass_d.webp'` is shared, `'steppe/x.webp'` is yours. `hdr(path)` is relative to `public/`
 - `splat.fill(channel, fn)`, `splat.stamp(x, z, radius, channel, amount)`, `splat.texture`: an RGBA mask for your ground and grass GLSL
@@ -71,6 +72,7 @@ GLSL hooks: `fPars`, `fColor` (road: edit `base`; ground: edit `diffuseColor.rgb
 - `scatter.js`: `sprinkle` (density mask), `createScatter` (instances with LODs; for herds, rocks, lamps, gers)
 - `plants.js`: `createPlants(kit, { atlas, bark, leaf, variants })` -> `kinds`, `add(variant, x, y, z, scale, [r, g, b])`: trees with two LODs and baked impostors. `spreading`, `cedar`, `bamboo`, `shrub` and `Builder` make the models. `leaf` is GLSL, e.g. snow: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8), smoothstep(-0.5, 0.5, inverseTransformDirection(normalize(vNormal), viewMatrix).y));`
 - `shapes.js`: `paint`, `box`, `cyl`, `T`, `at`, `sign`, `createAtlas`, `createBatch`, `merged`
+- `trafficVisual.js`: `loadTraffic()`, then `createCarPool()` for many light cars (parked ones too). A track with `traffic: true` must await `loadTraffic()` in `build`. `shared.uTraffic` in `lib.js` is the race time, for traffic lights
 - `parts.js`: `gantry`, `grandstand`, `flags`, `cornerSigns` + `drawCornerSigns`, `drift` (petals, snow, dust)
 - `track/trackVisual.js`: `extrude(kit, profile, from, to, side)` + `merge(parts, material)` for anything that follows the road: snow banks, pavements, tunnels, viaduct sides
 

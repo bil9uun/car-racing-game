@@ -18,13 +18,13 @@ export const kerbAt = (kit, i, side) => {
  * Extrudes profile [[lateral, height, v]...] along samples a..b (inclusive); side mirrors the lateral. Heights are relative to the road.
  * List the points outwards over the top (road-side foot first); repeat a point for a hard edge. Returns a part for merge().
  */
-export function extrude({ P, COUNT, STEP }, profile, a, b, side, { uLength = 4 } = {}) {
+export function extrude({ P, COUNT, STEP, SEAM }, profile, a, b, side, { uLength = 4 } = {}) {
   const pos = [], uv = [], idx = [], m = profile.length;
   for (let k = a; k <= b; k++) {
     const p = P[((k % COUNT) + COUNT) % COUNT];
     profile.forEach(([l, y, v], j) => {
       pos.push(p.x + p.nx * l * side, p.y + y, p.z + p.nz * l * side); uv.push(k * STEP / uLength, v);
-      if (k < b && j < m - 1) { const q = (k - a) * m + j, r = q + m; side > 0 ? idx.push(q, r, q + 1, q + 1, r, r + 1) : idx.push(q, q + 1, r, q + 1, r + 1, r); }
+      if (k < b && j < m - 1 && (k + 1) % COUNT !== SEAM) { const q = (k - a) * m + j, r = q + m; side > 0 ? idx.push(q, r, q + 1, q + 1, r, r + 1) : idx.push(q, q + 1, r, q + 1, r + 1, r); }
     });
   }
   return { pos, uv, idx };
@@ -108,7 +108,7 @@ const PAINT = { color: [0.78, 0.78, 0.75], edge: [6.62, 6.80], centre: 'dash', c
 const vec = (c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
 async function createRoad(kit) {
-  const { P, COUNT, STEP, LENGTH } = kit, theme = kit.theme.road ?? {}, preset = SURFACES[theme.surface ?? 'dry'], look = { kerb: [[0.74, 0.73, 0.70], [0.58, 0.025, 0.02]], dust: [0.16, 0.14, 0.10], specular: 0.5, ...preset, ...theme };
+  const { P, COUNT, STEP, LENGTH, SEAM, FINISH } = kit, theme = kit.theme.road ?? {}, preset = SURFACES[theme.surface ?? 'dry'], look = { kerb: [[0.74, 0.73, 0.70], [0.58, 0.025, 0.02]], dust: [0.16, 0.14, 0.10], specular: 0.5, ...preset, ...theme };
   const glsl = (name) => (preset[name] ?? '') + '\n' + (theme[name] ?? ''), paint = { ...PAINT, ...look.paint }, [fileD, fileN, fileR] = look.textures ?? ['asphalt_d.webp', 'asphalt_n.webp', 'asphalt_r.webp'];
   const [aD, aN, aR] = await Promise.all([kit.texture(fileD, { anisotropy: 16 }), kit.texture(fileN, { srgb: false, anisotropy: 16 }), kit.texture(fileR, { srgb: false })]);
   const group = new Group();
@@ -131,7 +131,7 @@ async function createRoad(kit) {
         return band(q.y, 0.0, 1.25) * band(q.x, -0.16, 0.0) + band(q.y, 1.11, 1.25) * band(q.x, -1.6, -0.16); }
       ` + glsl('fPars'),
     fColor: /* glsl */ `
-      float s = vRoad.x > ${(LENGTH / 2).toFixed(2)} ? vRoad.x - ${LENGTH.toFixed(3)} : vRoad.x, lat = vRoad.y, al = abs(lat);
+      float s = vRoad.x > ${(SEAM < 0 ? LENGTH / 2 : (SEAM - 0.5) * STEP).toFixed(2)} ? vRoad.x - ${LENGTH.toFixed(3)} : vRoad.x, lat = vRoad.y, al = abs(lat);
       vec2 p = vec2(s, lat);
       float n1 = vnoise(p * vec2(0.05, 0.35)), n2 = vnoise(p * vec2(0.6, 1.3)), n3 = vnoise(p * vec2(0.013, 0.12) + 5.0);
       vec3 base = diffuseColor.rgb;
@@ -153,11 +153,11 @@ async function createRoad(kit) {
       float edge = ${paint.edge ? `band(al, ${paint.edge.map((v) => v.toFixed(2)).join(', ')})` : '0.0'};
       float dash = ${{ dash: `band(lat, -0.075, 0.075) * band(fract(s / ${paint.dash[0].toFixed(1)}) * ${paint.dash[0].toFixed(1)}, 0.0, ${paint.dash[1].toFixed(1)})`, solid: 'band(lat, -0.075, 0.075)', double: 'band(abs(lat), 0.07, 0.20)' }[paint.centre] ?? '0.0'} * step(170.0, abs(s));
       float grid = ${slots};
-      float start = band(s, 0.0, 0.42);
+      float start = band(s, 0.0, 0.42), sf = abs(s) < abs(s - ${FINISH.toFixed(2)}) ? s : s - ${FINISH.toFixed(2)};
       float wear = 1.0 - 0.45 * smoothstep(0.55, 0.95, n2) - 0.35 * gRubber;
       gPaint = clamp(max(max(edge, dash), grid), 0.0, 1.0) * step(al, 7.0) * wear;
       base = mix(base, mix(${vec(paint.color)}, ${vec(paint.centreColor ?? paint.color)}, clamp(dash, 0.0, 1.0)), gPaint);
-      float chk = band(s, -0.8, 1.6) * step(al, 6.6), cc = mod(floor((s + 0.8) / 0.6) + floor((lat + 60.0) / 0.6), 2.0);
+      float chk = band(sf, -0.8, 1.6) * step(al, 6.6), cc = mod(floor((sf + 0.8) / 0.6) + floor((lat + 60.0) / 0.6), 2.0);
       base = mix(base, mix(vec3(0.02), vec3(0.8), cc), chk * wear); gPaint = max(gPaint, chk);
       // kerbs and paved shoulder
       gKerb = smoothstep(7.0 - fwidth(al), 7.0 + fwidth(al), al);
@@ -190,7 +190,7 @@ async function createRoad(kit) {
         const on = l > 0 ? kl : kr, a = Math.abs(l), y = a > 8.1 ? -0.08 : a === 7.5 ? 0.022 * on : a === 8 ? 0.03 * on : 0;
         pos.push(q.x + q.nx * l, q.y + y, q.z + q.nz * l);
         uv.push(l / TILE, (c + i) / COUNT * reps); road.push((c + i) * STEP, l, line[k], 0); kerb.push(kl, kr);
-        if (i < n - 1 && j < m - 1) { const a0 = i * m + j, b = a0 + m; idx.push(a0, b, a0 + 1, a0 + 1, b, b + 1); }
+        if (i < n - 1 && j < m - 1 && k + 1 !== SEAM) { const a0 = i * m + j, b = a0 + m; idx.push(a0, b, a0 + 1, a0 + 1, b, b + 1); }
       });
     }
     const g = new BufferGeometry();

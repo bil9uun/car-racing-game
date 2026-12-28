@@ -35,17 +35,17 @@ const arc = (r) => `M${1000 - r} 1000A${r} ${r} 0 0 1 1000 ${1000 - r}`;
 const CLASSES = [...new Set(CAR_IDS.map((id) => CARS[id].class))];
 
 /** The loop seen from above as an SVG path in metres; a Catmull-Rom segment is exactly one Bezier curve. */
-function outline(points) {
-  const at = (i) => points[(i + points.length) % points.length], n = (v) => v.toFixed(1);
+function outline(points, open) {
+  const at = (i) => points[open ? Math.max(0, Math.min(points.length - 1, i)) : (i + points.length) % points.length], n = (v) => v.toFixed(1);
   const xs = points.map((p) => -p[0]), ys = points.map((p) => -p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, m = Math.max(w, h) * 0.12;
-  const d = points.map((b, i) => {
+  const d = (open ? points.slice(0, -1) : points).map((b, i) => {
     const [a, c, e] = [at(i - 1), at(i + 1), at(i + 2)];
     return `C${n(-b[0] + (a[0] - c[0]) / 6)} ${n(-b[1] + (a[1] - c[1]) / 6)} ${n(-c[0] + (e[0] - b[0]) / 6)} ${n(-c[1] + (e[1] - b[1]) / 6)} ${n(-c[0])} ${n(-c[1])}`;
   });
-  return { d: `M${n(-points[0][0])} ${n(-points[0][1])}${d.join('')}Z`, box: [x0 - m, y0 - m, w + 2 * m, h + 2 * m].map(n).join(' '), start: `M${n(-points[0][0])} ${n(-points[0][1])}h.1` };
+  return { d: `M${n(-points[0][0])} ${n(-points[0][1])}${d.join('')}${open ? '' : 'Z'}`, box: [x0 - m, y0 - m, w + 2 * m, h + 2 * m].map(n).join(' '), start: `M${n(-points[0][0])} ${n(-points[0][1])}h.1` };
 }
-const mapPicker = `<div class="maps" role="group" aria-label="Зам сонгох" hidden>${Object.entries(TRACKS).map(([id, { name, points }]) => {
-  const { d, box, start } = outline(points);
+const mapPicker = `<div class="maps" role="group" aria-label="Зам сонгох" hidden>${Object.entries(TRACKS).map(([id, { name, points, open }]) => {
+  const { d, box, start } = outline(points, open);
   return `<button class="hit" data-track="${id}"><svg viewBox="${box}" aria-hidden="true"><path class="loop" d="${d}"/><path class="line" d="${start}"/></svg><span><b>${name}</b><small></small></span></button>`;
 }).join('')}</div>`;
 
@@ -232,6 +232,7 @@ export function createUI(root) {
     press($$('[data-laps]'), (b) => +b.dataset.laps === choice.laps);
     press($$('[data-difficulty]'), (b) => b.dataset.difficulty === choice.difficulty);
     press($$('.garage [data-track]'), (b) => b.dataset.track === choice.track);
+    for (const b of $$('.garage [data-laps]')) b.disabled = !!TRACKS[choice.track].open; // driven once
   }
   function selectCar(id) {
     if (id === choice.carId) return;
@@ -243,7 +244,10 @@ export function createUI(root) {
 
   $$('[data-car]').forEach((b) => { b.onclick = () => selectCar(b.dataset.car); });
   $$('[data-class]').forEach((b) => { b.onclick = () => { if (CARS[choice.carId].class !== b.dataset.class) selectCar(lastOfClass[b.dataset.class] ?? CAR_IDS.find((id) => CARS[id].class === b.dataset.class)); }; });
-  for (const b of $$('[data-track]')) b.querySelector('small').textContent = `${comma(b.querySelector('.loop').getTotalLength() / 1000, 1)} км`;
+  for (const b of $$('[data-track]')) {
+    const { open } = TRACKS[b.dataset.track], metres = b.querySelector('.loop').getTotalLength() - (open ? open.runIn + open.runOff : 0);
+    b.querySelector('small').textContent = `${comma(metres / 1000, 1)} км`;
+  }
   $$('.garage [data-track]').forEach((b) => { b.onclick = () => { if (b.dataset.track === choice.track) return; choice.track = b.dataset.track; paintOptions(); emit('selectTrack', choice.track); }; });
   $$('.prev').forEach((b) => { b.onclick = () => step(-1); });
   $$('.next').forEach((b) => { b.onclick = () => step(1); });
@@ -279,8 +283,9 @@ export function createUI(root) {
   function fillResults(race) {
     const list = [...race.entries].sort((a, b) => a.position - b.position), winner = list[0], me = race.player, racing = race.entries.some((e) => !e.finished && !e.left) && !race.over;
     const status = (e) => (e.finished ? formatTime(e.totalTime) : e.left ? 'Гарсан' : race.over ? 'Дуусгаагүй' : 'Уралдаж байна');
+    $('.results').classList.toggle('open', !!TRACKS[trackId].open);
     $('.results h2').textContent = me.position === 1 ? 'Түрүүллээ!' : `${me.position}-р байр`;
-    $('.results .sub').textContent = `${TRACKS[trackId].name} · ${list.length} машинтай уралдаан · ${race.laps} тойрог${race.isLan && racing ? ' · бусад нь уралдаж байна' : ''}`;
+    $('.results .sub').textContent = `${TRACKS[trackId].name} · ${list.length} машинтай уралдаан${TRACKS[trackId].open ? '' : ` · ${race.laps} тойрог`}${race.isLan && racing ? ' · бусад нь уралдаж байна' : ''}`;
     $('.results .slid').textContent = me.drift.total ? `Дрифт оноо ${points(me.drift.total)} · шилдэг дрифт ${points(me.drift.best)}` : '';
     $('.results tbody').replaceChildren(...list.map((e) => {
       const tr = document.createElement('tr');

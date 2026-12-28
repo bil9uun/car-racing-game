@@ -19,7 +19,7 @@ for (let i = 0; i < 40 && await p.evaluate('window.__game?.settings.carId') !== 
 await p.waitForTimeout(1500);
 await p.screenshot({ path: `${out}/${track}-${id}-garage.png` });
 await p.locator(`.garage [data-track="${track}"]`).click();
-await p.locator(`.garage [data-laps="${laps}"]`).click();
+const lapButton = p.locator(`.garage [data-laps="${laps}"]`); if (await lapButton.isEnabled()) await lapButton.click(); // an open road has no laps
 await p.locator('button', { hasText: /Уралд|Эхл/ }).first().click();
 await p.waitForFunction('window.__game.mode === "race"', null, { timeout: 60000 });
 await p.evaluate(async () => {

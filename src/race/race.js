@@ -3,9 +3,10 @@ import { CARS } from '../cars/specs.js';
 import { cleanTune, upgradesOf } from '../cars/tuning.js';
 import { createVehicle, stepVehicle, resetVehicle } from '../physics/vehicle.js';
 import { resolveCarCollisions } from '../physics/collisions.js';
-import { LENGTH, deltaS, gridSlot, sample, setTrack } from '../track/trackData.js';
+import { FINISH, SEAM, LENGTH, deltaS, gridSlot, sample, setTrack } from '../track/trackData.js';
 import { createDriver, rivals } from './ai.js';
 import { closeDrift, newDrift, updateDrift } from './drift.js';
+import { createTraffic } from './traffic.js';
 
 const NAMES = ['Тэмүүлэн', 'Бат-Эрдэнэ', 'Ганзориг', 'Номин', 'Мөнхбат', 'Анужин', 'Энхжин', 'Дөлгөөн', 'Сүхбат', 'Золбоо'];
 export const COUNTDOWN = 3;
@@ -51,16 +52,17 @@ export function createPresses() {
 }
 
 /** Reset button: the nearest free place across the track, standing still. */
-export function returnToTrack(v, vehicles) {
+export function returnToTrack(v, vehicles, traffic) {
   const manual = !v.autoGears;
-  const free = (lat) => vehicles.every((o) => o === v || Math.abs(deltaS(v.s, o.s)) > 6 || Math.abs(o.lateral - lat) > 2.6);
+  const free = (lat) => [...vehicles, ...(traffic?.near(v.s, 9, 9) ?? [])].every((o) => o === v || Math.abs(deltaS(v.s, o.s)) > 6 || Math.abs(o.lateral - lat) > 2.6);
   resetVehicle(v, v.s, [0, 3, -3, 5.5, -5.5].find(free) ?? 0);
   if (manual) v.autoGears = false;
 }
 
 /** The rules shared by the solo race, the LAN server and the LAN client. */
 export function createRules({ entries, laps }) {
-  const race = { phase: 'countdown', countdown: COUNTDOWN, time: 0, laps, entries, events: [], results };
+  if (SEAM >= 0) laps = 1; // an open road is driven once, from the start line to the finish
+  const race = { phase: 'countdown', countdown: COUNTDOWN, time: 0, laps, entries, events: [], results, traffic: createTraffic() }; // traffic: null on tracks without it
   const emit = (type, entry = null, value = 0) => race.events.push({ type, entry, value });
   emit('count', null, COUNTDOWN);
 
@@ -93,8 +95,8 @@ export function createRules({ entries, laps }) {
     e.totalTime = now;
     e.lapTime = now - e.lapStart;
     // progress must reach the NEXT multiple of the lap length, so crossing the line again after reversing counts nothing
-    if (e.progress >= e.lap * LENGTH) {
-      const t = now - (ds > 0 ? Math.min(1, (e.progress - e.lap * LENGTH) / ds) : 0) * dt;
+    if (e.progress >= (e.lap - 1) * LENGTH + FINISH) {
+      const t = now - (ds > 0 ? Math.min(1, (e.progress - (e.lap - 1) * LENGTH - FINISH) / ds) : 0) * dt;
       e.lastLap = t - e.lapStart; e.lapStart = t;
       e.bestLap = Math.min(e.bestLap ?? Infinity, e.lastLap);
       if (e.lap === laps) {
@@ -151,17 +153,19 @@ export function createRace({ playerCar, playerColor, playerTune, track = 'sakura
     const shiftUp = once(input, 'shiftUp'), shiftDown = once(input, 'shiftDown'), reset = once(input, 'reset');
     if (race.phase === 'countdown') return LOCKED;
     if (player.finished) return player.driver.update(race, race.dt);
-    if (reset) returnToTrack(player.vehicle, vehicles);
+    if (reset) returnToTrack(player.vehicle, vehicles, race.traffic);
     return { ...input, shiftUp, shiftDown };
   }
 
   function step(input, dt) {
     race.dt = dt;
     if (race.phase === 'countdown') setCountdown(race.countdown - dt); else race.time += dt;
+    if (race.traffic) race.traffic.time = race.time;
 
     const controls = entries.map((e) => (e.isPlayer ? playerControls(input) : race.phase === 'countdown' ? LOCKED : e.driver.update(race, dt)));
     entries.forEach((e, i) => stepVehicle(e.vehicle, controls[i], dt));
     resolveCarCollisions(vehicles);
+    race.traffic?.step(vehicles);
     for (const e of entries) { notice(e, dt); follow(e, e.vehicle.s, race.time, dt); watchDirection(e, dt); }
     if (player.finished && race.phase === 'racing') { race.phase = 'finished'; player.vehicle.autoGears = true; } // the AI takes over
     rank();

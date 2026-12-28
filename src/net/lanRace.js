@@ -24,9 +24,10 @@ export function createLanRace(start, myId, { now, send }) {
     const shiftUp = once(input, 'shiftUp'), shiftDown = once(input, 'shiftDown'), reset = once(input, 'reset');
     const controls = race.phase === 'countdown' ? LOCKED : { ...input, shiftUp, shiftDown };
     if (driving) {
-      if (reset && race.phase !== 'countdown') { returnToTrack(me, vehicles); jumps++; }
+      if (reset && race.phase !== 'countdown') { returnToTrack(me, vehicles, race.traffic); jumps++; }
       stepVehicle(me, controls, dt);
       collideWithGhosts(me, others);
+      race.traffic?.step([me]);
     } else ghosts[mine].update(clock, dt);
     // Also sent while the server drives: that is how it learns that the player is back.
     if (steps++ % REPORT_STEPS === 0 && race.phase === 'racing' && !race.over) send({ type: 'car', epoch, state: pack(readState(me, controls, clock, jumps)) }, true);
@@ -40,6 +41,7 @@ export function createLanRace(start, myId, { now, send }) {
     if (Math.abs(real - clock) > .2) clock = real;
     if (race.phase === 'countdown' && startAt !== null) rules.setCountdown(Math.min(COUNTDOWN, startAt - clock));
     if (race.phase !== 'countdown') race.time = clock - startAt;
+    if (race.traffic) race.traffic.time = race.time;
 
     for (const { ghost } of others) ghost.update(clock, dt);
     drive(input, dt);

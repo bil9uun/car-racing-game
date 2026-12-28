@@ -183,7 +183,7 @@ export function carTests(id) {
     try {
       const r = lap(id), k = lap(id, pace(id, 0.8), keyboardBot);
       t.diagnostic(`${map}: standing ${r.laps[0]?.toFixed(1)} s, flying ${r.laps[1]?.toFixed(1)} s, on/off keys ${k.laps[1]?.toFixed(1)} s, max ${r.vmax.toFixed(0)} km/h`);
-      for (const x of [r, k]) assert.ok(x.laps.length === 2 && x.hits === 0 && x.wide < track.HALF_WIDTH + 1, `wide ${x.wide}, hits ${x.hits}`);
+      for (const x of [r, k]) assert.ok(x.laps.length === (track.SEAM < 0 ? 2 : 1) && x.hits === 0 && x.wide < track.HALF_WIDTH + 1, `wide ${x.wide}, hits ${x.hits}`);
     } finally { track.setTrack('sakura'); }
   });
 

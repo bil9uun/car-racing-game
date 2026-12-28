@@ -9,7 +9,7 @@ export const SHADOW_HALF = 78;
 
 /** Reads the active track, so call it right after setTrack(id). */
 export function createKit(theme, id, renderer) {
-  const { COUNT, STEP, LENGTH } = D, ground = theme.terrain ?? {};
+  const { COUNT, STEP, LENGTH, FINISH, SEAM } = D, ground = theme.terrain ?? {};
   const P = Array.from({ length: COUNT }, (_, i) => ({ ...D.sample(i * STEP) }));
   const lo = { x: Infinity, z: Infinity }, hi = { x: -Infinity, z: -Infinity };
   for (const p of P) for (const a of ['x', 'z']) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
@@ -19,7 +19,7 @@ export function createKit(theme, id, renderer) {
   const { dir, color = 0xffffff, intensity = 3 } = theme.sun;
 
   const kit = {
-    id, theme, renderer, root, P, COUNT, STEP, LENGTH, center, box,
+    id, theme, renderer, root, P, COUNT, STEP, LENGTH, FINISH, SEAM, center, box,
     sun: { dir: new Vector3(...dir).normalize(), color, intensity },
     envIntensity: theme.env?.intensity ?? 1,
     splat: createSplat(box),
@@ -84,9 +84,9 @@ export function disposeTree(root) {
   });
 }
 
-/** RGBA mask over kit.box, 1024 texels wide. What the channels mean is up to the theme's ground and grass GLSL. */
+/** RGBA mask over kit.box, 1024 texels wide, more for a very long box. What the channels mean is up to the theme's ground and grass GLSL. */
 function createSplat(box) {
-  const W = 1024, H = Math.round(W * box.h / box.w), data = new Uint8Array(W * H * 4), px = box.w / W;
+  const W = box.w > 3000 ? 4096 : 1024, H = Math.round(W * box.h / box.w), data = new Uint8Array(W * H * 4), px = box.w / W;
   const texture = new DataTexture(data, W, H);
   Object.assign(texture, { magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, colorSpace: NoColorSpace });
   return {

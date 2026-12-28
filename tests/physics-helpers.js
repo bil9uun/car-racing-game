@@ -63,15 +63,15 @@ export function keyboardBot(v, profile) {
   const i = bot(v, profile), aim = i.steer + v.yawRate * 6 * 0.25 - KEY_LEAD(v); // people release the key before the car has finished turning
   return keys({ steer: Math.abs(aim) < 0.15 ? 0 : Math.sign(aim), throttle: i.throttle > 0.1 ? 1 : 0, brake: i.brake > 0.5 ? 1 : 0 });
 }
-/** Standing first lap and flying second lap from the pole slot, with the largest lateral offset and hit count. */
+/** Standing first lap and flying second lap from the pole slot (an open road: once to the finish), with the largest lateral offset and hit count. */
 export function lap(id, mu = pace(id), drive = bot, tune = null) {
   const v = createVehicle(id, track.gridSlot(0), track, tune), profile = speedProfile(mu), marks = [];
   let last = v.s, wide = 0, hits = 0, vmax = 0, slide = 0, driven = v.s - track.LENGTH; // 0 at the start line
   run(v, (c) => drive(c, profile), 400, track, (c, t) => {
     driven += track.deltaS(last, c.s); last = c.s;
     wide = Math.max(wide, Math.abs(c.lateral)); vmax = Math.max(vmax, c.speed * 3.6); slide = Math.max(slide, Math.abs(c.drift)); if (c.impact) hits++;
-    if (driven >= marks.length * track.LENGTH) marks.push(t);
-    return marks.length < 3;
+    if (driven >= (marks.length && track.FINISH) + Math.max(0, marks.length - 1) * track.LENGTH) marks.push(t);
+    return marks.length < (track.SEAM < 0 ? 3 : 2);
   });
   return { laps: marks.slice(1).map((t, i) => t - marks[i]), wide, hits, vmax, slide };
 }

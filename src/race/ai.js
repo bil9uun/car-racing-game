@@ -2,7 +2,7 @@
 // Everything here is positive to the LEFT (lateral, curvature, angles); only the final input.steer is flipped (+1 = right).
 import { CARS, CAR_IDS } from '../cars/specs.js';
 import { upgradeKey } from '../cars/tuning.js';
-import { createVehicle, resetVehicle } from '../physics/vehicle.js';
+import { cornering, createVehicle, resetVehicle } from '../physics/vehicle.js';
 import { COUNT, FINISH, SEAM, STEP, LENGTH, HALF_WIDTH, sample, deltaS, trackId, wrap } from '../track/trackData.js';
 
 const G = 9.81, RHO = 1.2, MAX_STEER = .55;
@@ -50,9 +50,10 @@ export function racingLine() {
 /** Grip and power of a car, from the physics set-up. Factors found by driving the real model at the limit. */
 export function abilities(id, tune) {
   const { phys, spec } = createVehicle(id, {}, undefined, tune), top = spec.topSpeed / 3.6;
+  const grip = (v) => phys.muF * (G + .5 * RHO * phys.cla * v * v / spec.mass) * .9;
   return {
-    top,
-    grip: (v) => phys.muF * (G + .5 * RHO * phys.cla * v * v / spec.mass) * .9,
+    top, grip, // braking and driving
+    corner: (v) => grip(v) * cornering(v),
     drive: (v) => Math.min((spec.drive === 'AWD' ? .95 : .62) * phys.muR * G, .86 * spec.powerPs * 735.5 / spec.mass / Math.max(v, 1)) - .5 * RHO * phys.cda * v * v / spec.mass,
   };
 }
@@ -64,11 +65,11 @@ export function speedProfile(id, tune) {
   if (profiles[key]) return profiles[key];
   const { curvature } = racingLine(), car = abilities(id, tune);
   const slope = Array.from({ length: COUNT }, (_, i) => sample(i * STEP).slope);
-  const spare = (v, k) => Math.sqrt(Math.max(.05, 1 - (v * v * Math.abs(k) / car.grip(v)) ** 2)); // friction circle
+  const spare = (v, k) => Math.sqrt(Math.max(.05, 1 - (v * v * Math.abs(k) / car.corner(v)) ** 2)); // friction circle
   const cornerAndBrake = (bends) => {
     const limit = Float64Array.from(bends, (k) => {
       let v = 60;
-      for (let i = 0; i < 12; i++) v = (v + Math.min(car.top, Math.sqrt(car.grip(v) / Math.max(Math.abs(k), 1e-5)))) / 2;
+      for (let i = 0; i < 12; i++) v = (v + Math.min(car.top, Math.sqrt(car.corner(v) / Math.max(Math.abs(k), 1e-5)))) / 2;
       return v;
     });
     if (SEAM >= 0) limit.fill(0, Math.round((FINISH + STOP) / STEP), SEAM);
@@ -230,7 +231,7 @@ export function createDriver(entry, { difficulty = 'normal', playerCar = entry.v
 
     // Lateral plan: slower moves when the tyres are already busy cornering
     const plan = traffic(race, clamp(base + habit, -LINE_EDGE, LINE_EDGE), free);
-    const busy = Math.min(1, v * v * Math.abs(c.curvature) / 11);
+    const busy = Math.min(1, v * v * Math.abs(c.curvature) / 11 / cornering(v));
     shift = approach(shift, plan.lateral - base, dt * (1.2 + Math.min(v, 40) * .07) * (1 - .5 * busy) + Math.abs(base - lastBase));
     lastBase = base;
     const lateral = clamp(base + shift, -plan.edge, plan.edge);
@@ -239,7 +240,7 @@ export function createDriver(entry, { difficulty = 'normal', playerCar = entry.v
     const p = sample(me.s + ahead), dx = p.x + p.nx * lateral - me.x, dz = p.z + p.nz * lateral - me.z;
     const alpha = Math.atan2(dx, dz) - me.heading - me.drift * .35, bend = 2 * Math.sin(alpha) / Math.hypot(dx, dz);
     const L = me.spec.wheelbase, angle = Math.atan(L * bend) + (bend * v - me.yawRate) * .12 + bend * v * v * .005;
-    const lock = Math.min(MAX_STEER, L * me.phys.muF * G / Math.max(v * v, 1) + .136); // what steer = 1 gives at this speed
+    const lock = Math.min(MAX_STEER, L * me.phys.muF * cornering(v) * G / Math.max(v * v, 1) + .136); // what steer = 1 gives at this speed
     input.steer = clamp(-angle / lock, -1, 1);
 
     // Speed
@@ -249,7 +250,7 @@ export function createDriver(entry, { difficulty = 'normal', playerCar = entry.v
     if (Math.abs(off) > .6) target = Math.min(target, 12);
     const error = target - v;
     input.throttle = clamp(.25 + error * .5, 0, 1);
-    input.brake = error < -.6 ? clamp((-error - .6) * .35, 0, Math.sqrt(Math.max(.1, 1 - (bend * v * v / 11) ** 2))) : 0; // keep grip for turning
+    input.brake = error < -.6 ? clamp((-error - .6) * .35, 0, Math.sqrt(Math.max(.1, 1 - (bend * v * v / 11 / cornering(v)) ** 2))) : 0; // keep grip for turning
     if (input.brake > 0) input.throttle = 0;
     input.handbrake = parked && target < 1;
     if (input.handbrake) input.throttle = input.brake = 0;

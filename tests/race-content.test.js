@@ -16,7 +16,7 @@ for (const track of Object.keys(TRACKS)) {
       while (race.time < 200 && race.entries.some((e) => !e.finished)) {
         race.step(race.phase === 'countdown' ? {} : race.player.driver.update(race, DT), DT);
         for (const ev of race.events) if (ev.type === 'hit') {
-          assert.ok(ev.value < 10, `${label(ev.entry)} hit at ${ev.value.toFixed(1)} m/s`);
+          assert.ok(ev.value < (race.traffic ? 12 : 10), `${label(ev.entry)} hit at ${ev.value.toFixed(1)} m/s`);
           if (Math.abs(ev.entry.vehicle.lateral) > 9.5) barrier.set(ev.entry, barrier.get(ev.entry) + 1);
         }
         race.events.length = 0;

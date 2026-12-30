@@ -13,15 +13,18 @@ const G = 9.81, RHO = 1.2, SUBSTEPS = 4;
 const KAPPA_PEAK = 0.09, ALPHA_PEAK = 0.13; // slip ratio and slip angle (rad) at the grip peak
 const TYRE_C = 1.35, TYRE_B = Math.tan(Math.PI / 2 / TYRE_C); // sin(C atan(B s)) peaks at s = 1
 const V_FLOOR = 3; // m/s, smallest slip denominator
-const WHEEL_INERTIA = 1.6, CASTER = 0.7, MAX_STEER = 0.55, YAW_DAMP = 15, REVERSE_SPEED = 14;
+const WHEEL_INERTIA = 1.6, CASTER = 0.7, MAX_STEER = 0.55, YAW_DAMP = 22, REVERSE_SPEED = 14;
 const SURFACE = { asphalt: { mu: 1, roll: 0.013 }, kerb: { mu: 0.93, roll: 0.02 }, grass: { mu: 0.58, roll: 0.11 } };
 // Soft ground holds the whole car back: m/s^2 per m/s above `from`, at most `most`. Nothing at low speed, so a car can always drive out.
 // Scraping along a barrier costs the same.
 const SOFT = { from: 16, rate: 0.6, most: 8.5 };
 const SCRAPE_TIME = 0.1; // s, bridges the steps between two touches
 const WALL_DRAG = 0.4; // speed lost along the barrier, per unit of speed taken out of the hit
-// Drift: the handbrake in a corner starts it, the throttle holds it. Slip angles in rad.
-const DRIFT = { minSpeed: 10, endSpeed: 7, angle: 0.42, deeper: 0.12, stiff: 28, damp: 9, most: 9, spin: 2.2, grace: 0.3, fade: 0.3 };
+// Tyres hold this much better sideways than the real ones, so that the keys turn the car readily. It fades at high speed, where
+// quick reactions would make the car weave. Braking and acceleration stay real.
+export const cornering = (speed) => 1 + 0.35 * clamp((44 - Math.abs(speed)) / 16, 0, 1);
+// Drift: the handbrake in a corner starts it, the throttle holds it. Slip angles in rad. bend: g that pulls the path round, and more or less of it from the keys.
+const DRIFT = { minSpeed: 10, endSpeed: 7, angle: 0.42, deeper: 0.12, bend: [0.3, 0.35], stiff: 28, damp: 9, most: 9, spin: 2.2, grace: 0.3, fade: 0.3 };
 
 // Handling set-up, tuned to match the published performance (estimates, not factory data).
 // torque: [rpm, Nm]; front: static front weight share; split: drive torque share of the front axle;
@@ -168,8 +171,8 @@ function steer(v, input, dt) {
   const { spec, phys } = v, speed = Math.abs(v.speed);
   const want = clamp(input.steer || 0, -1, 1);
   const returning = Math.abs(want) < Math.abs(v.steerInput) || want * v.steerInput < 0;
-  v.steerInput = approach(v.steerInput, want, dt * (returning ? 8 : 1.4 + 3.6 / (1 + speed / 25)) * phys.quickness);
-  const limit = Math.min(MAX_STEER, spec.wheelbase * phys.muF * G / Math.max(speed * speed, 1) + ALPHA_PEAK * 1.05);
+  v.steerInput = approach(v.steerInput, want, dt * (returning ? 26 : 1.4 + 5.6 / (1 + (speed / 22) ** 2)) * phys.quickness);
+  const limit = Math.min(MAX_STEER, spec.wheelbase * phys.muF * cornering(speed) * G / Math.max(speed * speed, 1) + ALPHA_PEAK * 1.05);
   v.steerLimit = limit;
   let angle = -v.steerInput * limit;
   if (v.speed > 4) angle += CASTER * Math.sign(v.drift) * Math.max(0, Math.abs(v.drift) - 0.06);
@@ -220,6 +223,7 @@ function substep(v, thr, brk, h) {
   // Wheel loads
   const down = 0.5 * RHO * phys.cla * u * u, loadLong = m * v.ay * phys.cgH / spec.wheelbase / 2;
   const loadLat = m * v.ax * phys.cgH; // turning left (ax > 0) loads the right wheels
+  const sideways = 1 + (cornering(u) - 1) * (1 - v.driftAid);
   let sumF = 0, sumL = 0, moment = 0;
   for (let i = 0; i < 4; i++) {
     const isFront = i < 2, wheel = wheels[i], R = phys.radius[i], X = phys.wheelX[i], Z = phys.wheelZ[i];
@@ -234,7 +238,7 @@ function substep(v, thr, brk, h) {
     const den = Math.max(Math.abs(along), V_FLOOR);
     const sx = (omega[i] * R - along) / den / KAPPA_PEAK, sy = -side / den / ALPHA_PEAK, slip = Math.hypot(sx, sy);
     const stiff = slip > 1e-4 ? mu * fz * Math.sin(TYRE_C * Math.atan(TYRE_B * slip)) / slip : mu * fz * TYRE_C * TYRE_B;
-    const fx = stiff * sx * (sx * along > 0 ? phys.launchGrip : 1), fy = stiff * sy;
+    const fx = stiff * sx * (sx * along > 0 ? phys.launchGrip : 1), fy = stiff * sy * sideways;
     wheel.slip += (Math.min(slip, 3) - wheel.slip) * Math.min(1, h * 40);
 
     // Wheel spin, implicit in the tyre force because the tyre is much stiffer than the time step.
@@ -269,7 +273,7 @@ function substep(v, thr, brk, h) {
   // Yaw damping: takes out rotation beyond what the steering asks for, so that short key taps do not build up
   // into a weave. Steady cornering stays below the reference and is not affected.
   if (u > 12) {
-    const asked = Math.abs(v.steerInput) * v.steerLimit * u / spec.wheelbase, grip = (phys.muR * G + down / m) / u;
+    const asked = Math.abs(v.steerInput) * v.steerLimit * u / spec.wheelbase, grip = cornering(u) * (phys.muR * G + down / m) / u;
     const reference = -Math.sign(v.steerInput) * Math.min(asked, grip), over = v.yawRate - reference;
     if (over * v.yawRate > 0) moment -= phys.iz * over * YAW_DAMP * Math.min(1, (u - 12) / 15) * (v.handbrake ? 0 : 1) * (1 - v.driftAid);
   }
@@ -280,8 +284,14 @@ function substep(v, thr, brk, h) {
     const turn = DRIFT.stiff * (Math.atan2(w, u) + v.driftDir * angle) - DRIFT.damp * (v.yawRate - v.ax / u);
     moment += phys.iz * v.driftAid * clamp(turn, -DRIFT.most, DRIFT.most);
   }
+  const speed = Math.hypot(u, w);
+  // In a drift the extra hold of the tyres (cornering) gives way to a pull square to the velocity, which costs no speed and follows the keys.
+  if (v.driftDir && speed > 1) {
+    const push = v.driftAid * (v.driftDir * DRIFT.bend[0] - v.steerInput * DRIFT.bend[1]) * m * G * Math.min(1, speed / 15) / speed;
+    sumF -= push * w; sumL += push * u;
+  }
   // Air drag acts along the velocity
-  const speed = Math.hypot(u, w), air = 0.5 * RHO * phys.cda * speed;
+  const air = 0.5 * RHO * phys.cda * speed;
   sumF -= air * u; sumL -= air * w;
   const soft = v.scrape > 0 ? 1 : (wheels.filter((wheel) => wheel.surface === 'grass').length / 4) ** 2; // two wheels off cost little
   if (soft && speed > SOFT.from) {

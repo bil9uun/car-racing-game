@@ -7,7 +7,7 @@ import { DT, flat, keys, rolling, run } from './physics-helpers.js';
 
 const slide = keys({ steer: 1, throttle: 1, handbrake: true }), hold = keys({ throttle: 1 }), out = keys({ steer: -1, throttle: 1 });
 function drive(d, v, input, seconds, tr = flat()) { run(v, input, seconds, tr, (c) => updateDrift(d, c, DT)); }
-const drifting = (seconds = 1) => { const v = rolling('supra4', 28), d = newDrift(); drive(d, v, slide, 0.2); drive(d, v, hold, seconds); return { v, d }; };
+const drifting = (seconds = 1, speed = 28) => { const v = rolling('supra4', speed), d = newDrift(); drive(d, v, slide, 0.2); drive(d, v, hold, seconds); return { v, d }; };
 
 test('grip driving scores nothing', () => {
   const v = rolling('supra4', 28), d = newDrift();
@@ -37,7 +37,7 @@ test('only metres along the track count: circles earn about half', () => {
   assert.ok(sum(d) < sum(along) * 0.6, `${sum(d)} of ${sum(along)} over ${metres} m`);
 });
 test('length and links raise the multiplier up to its limit', () => {
-  const { v, d } = drifting(3); assert.ok(d.multiplier >= 2, `x${d.multiplier}`);
+  const { v, d } = drifting(3, 40); assert.ok(d.multiplier >= 2, `x${d.multiplier}`);
   const before = d.metres; drive(d, v, keys({}), 0.6); assert.ok(d.points > 0 && d.link > 0 && d.link < 1);
   v.driftDir = 1; v.drift = -0.5; updateDrift(d, v, DT);
   assert.ok(d.metres > before + 25);

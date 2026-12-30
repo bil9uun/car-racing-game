@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as track from '../src/track/trackData.js';
 import { CAR_IDS, CARS } from '../src/cars/specs.js';
-import { createVehicle, resetVehicle, stepVehicle } from '../src/physics/vehicle.js';
+import { cornering, createVehicle, resetVehicle, stepVehicle } from '../src/physics/vehicle.js';
 import { resolveCarCollisions } from '../src/physics/collisions.js';
-import { DT, flat, idle, keys, lateralG, run } from './physics-helpers.js';
+import { DT, flat, idle, keys, lateralG, rolling, run } from './physics-helpers.js';
 import { assertFinite, launched, outermost } from './physics-suite.js';
 
 test('manual shifting: one shift per press, then no automatic upshift', () => {
@@ -59,10 +59,20 @@ test('specs: complete cars in display order', () => {
   }
 });
 
+test('the keys turn the car: on grip and in a drift', () => {
+  const turn = (v, input, seconds) => { let sum = 0, last = Math.atan2(v.vx, v.vz); run(v, input, seconds, flat(), (c) => { const now = Math.atan2(c.vx, c.vz), d = last - now; sum += Math.atan2(Math.sin(d), Math.cos(d)); last = now; }); return sum * 57.3; };
+  for (const id of ['prius', 'gtr', 'lc200']) {
+    assert.ok(turn(rolling(id, 100 / 3.6), keys({ steer: 1, throttle: 1 }), 1) > 18, id);
+    const drift = (steer) => { const v = rolling(id, 100 / 3.6); run(v, keys({ steer: 1, handbrake: true, throttle: 1 }), 0.4, flat()); return turn(v, keys({ steer, throttle: 1 }), 2); };
+    const [into, none, counter] = [1, 0, -0.5].map(drift);
+    assert.ok(into > none + 15 && none > counter + 25, `${id}: ${into} ${none} ${counter}`);
+  }
+});
+
 test('cars differ: roll, agility and downforce', () => {
   const roll = (id) => Math.abs(lateralG(id, 20).v.roll);
   assert.ok(roll('crown') > roll('gtr') * 1.5 && roll('gt3rs') < roll('gtr'));
   const turnIn = (id) => { const v = launched(id, 100, 0, 20, 0); run(v, keys({ steer: 1 }), 0.25, flat()); return Math.abs(v.yawRate); };
   assert.ok(turnIn('rx7') > turnIn('crown') * 1.3, `${turnIn('rx7')} ${turnIn('crown')}`);
-  assert.ok(lateralG('gt3rs', 65).g > lateralG('gt3rs', 15).g + 0.25);
+  assert.ok(lateralG('gt3rs', 65).g / cornering(65) > lateralG('gt3rs', 15).g / cornering(15) + 0.25);
 });
